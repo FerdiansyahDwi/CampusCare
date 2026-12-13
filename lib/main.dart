@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-void main() {
+import 'core/app_colors.dart';
+import 'pages/student/student_dashboard_page.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
   runApp(const MyApp());
 }
 
@@ -13,30 +19,10 @@ class MyApp extends StatelessWidget {
       title: 'CampusCare',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
         useMaterial3: true,
       ),
-      home: const HomePlaceholderPage(),
-    );
-  }
-}
-
-class HomePlaceholderPage extends StatelessWidget {
-  const HomePlaceholderPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('CampusCare - Base Setup'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: const Center(
-        child: Text(
-          'Kerangka Project Siap Dikembangkan!',
-          style: TextStyle(fontSize: 16),
-        ),
-      ),
+      home: const StudentDashboardPage(),
     );
   }
 }

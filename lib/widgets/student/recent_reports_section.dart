@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
 
 class RecentReportsSection extends StatelessWidget {
-  final List> reports;
+  final List reports;
 
   const RecentReportsSection({super.key, required this.reports});
 

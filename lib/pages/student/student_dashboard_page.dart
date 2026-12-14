@@ -4,6 +4,7 @@ import '../../widgets/student/dashboard_header.dart';
 import '../../widgets/student/facility_category_grid.dart';
 import '../../widgets/student/recent_reports_section.dart';
 import '../../widgets/student/student_bottom_nav.dart';
+import '../../widgets/student/report_detail.dart';
 
 class StudentDashboardPage extends StatefulWidget {
   const StudentDashboardPage({super.key});
@@ -55,7 +56,25 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             const SizedBox(height: 20),
             const FacilityCategoryGrid(),
             const SizedBox(height: 20),
-            RecentReportsSection(reports: _dummyReports),
+            RecentReportsSection(
+              reports: _dummyReports,
+              onReportTap: (index) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ReportDetailPage(
+                      report: Map<String, String>.from(_dummyReports[index]),
+                      onUpdateTitle: (newTitle) {
+                        setState(() => _dummyReports[index]['title'] = newTitle);
+                      },
+                      onDeleteReport: () {
+                        setState(() => _dummyReports.removeAt(index));
+                      },
+                    ),
+                  ),
+                );
+              },
+            ),
             const SizedBox(height: 30),
           ],
         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
+import '../room_qr_management_page.dart';
 import 'admin_dashboard_page.dart';
+import 'admin_profile_page.dart';
 
 class AdminMainPage extends StatefulWidget {
   const AdminMainPage({super.key});
@@ -14,46 +16,74 @@ class _AdminMainPageState extends State<AdminMainPage> {
 
   final List<Widget> _pages = const [
     AdminDashboardPage(),
-    Scaffold(
-      body: Center(
-        child: Text('Halaman Kelola Ruangan & QR'),
-      ),
-    ),
-    Scaffold(
-      body: Center(
-        child: Text('Halaman Profil Admin'),
-      ),
-    ),
+    RoomQrManagementPage(),
+    AdminProfilePage(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: _pages[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        selectedItemColor: AppColors.primaryTeal,
-        unselectedItemColor: AppColors.textGrey,
-        backgroundColor: AppColors.cardWhite,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.dashboard_outlined),
-            activeIcon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.qr_code_2_outlined),
-            activeIcon: Icon(Icons.qr_code_2_rounded),
-            label: 'Kelola Ruangan',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            activeIcon: Icon(Icons.person_rounded),
-            label: 'Profil',
-          ),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          indicatorColor: AppColors.primaryTeal,
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const TextStyle(
+                color: AppColors.primaryTeal,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              );
+            }
+            return const TextStyle(
+              color: AppColors.textGrey,
+              fontWeight: FontWeight.w500,
+              fontSize: 12,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          height: 68,
+          backgroundColor: AppColors.cardWhite,
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(
+                Icons.dashboard_outlined,
+                color: AppColors.textGrey,
+              ),
+              selectedIcon: Icon(
+                Icons.dashboard_rounded,
+                color: Colors.white,
+              ),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
+              icon: Icon(
+                Icons.qr_code_2_outlined,
+                color: AppColors.textGrey,
+              ),
+              selectedIcon: Icon(
+                Icons.qr_code_2_rounded,
+                color: Colors.white,
+              ),
+              label: 'Kelola Ruangan',
+            ),
+            NavigationDestination(
+              icon: Icon(
+                Icons.person_outline_rounded,
+                color: AppColors.textGrey,
+              ),
+              selectedIcon: Icon(
+                Icons.person_rounded,
+                color: Colors.white,
+              ),
+              label: 'Profil',
+            ),
+          ],
+        ),
       ),
     );
   }

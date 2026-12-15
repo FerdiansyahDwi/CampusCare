@@ -200,31 +200,6 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
           ),
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedNavIndex,
-        backgroundColor: AppColors.cardWhite,
-        indicatorColor: AppColors.primaryTeal,
-        onDestinationSelected: (index) {
-          setState(() => _selectedNavIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined, color: AppColors.textSecondary),
-            selectedIcon: Icon(Icons.dashboard_rounded, color: Colors.white),
-            label: 'Dashboard',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.qr_code_2_rounded, color: AppColors.textSecondary),
-            selectedIcon: Icon(Icons.qr_code_2_rounded, color: Colors.white),
-            label: 'Manage Rooms',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded, color: AppColors.textSecondary),
-            selectedIcon: Icon(Icons.person_rounded, color: Colors.white),
-            label: 'Profile',
-          ),
-        ],
-      ),
     );
   }
 }

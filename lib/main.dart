@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'core/app_colors.dart';
+import 'pages/login_screen.dart';
+import 'pages/profile_screen.dart';
 import 'pages/room_qr_management_page.dart';
 
 void main() {
@@ -19,7 +21,12 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: AppColors.background,
         useMaterial3: true,
       ),
-      home: const RoomQrManagementPage(),
+      home: const LoginScreen(),
+      routes: {
+        '/login': (context) => const LoginScreen(),
+        '/rooms': (context) => const RoomQrManagementPage(),
+        '/profile': (context) => const ProfileScreen(),
+      },
     );
   }
 }

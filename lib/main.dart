@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'core/app_colors.dart';
+import 'pages/login_screen.dart';
+import 'pages/profile_screen.dart';
+import 'pages/room_qr_management_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -13,30 +17,16 @@ class MyApp extends StatelessWidget {
       title: 'CampusCare',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
+        scaffoldBackgroundColor: AppColors.background,
         useMaterial3: true,
       ),
-      home: const HomePlaceholderPage(),
-    );
-  }
-}
-
-class HomePlaceholderPage extends StatelessWidget {
-  const HomePlaceholderPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('CampusCare - Base Setup'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: const Center(
-        child: Text(
-          'Kerangka Project Siap Dikembangkan!',
-          style: TextStyle(fontSize: 16),
-        ),
-      ),
+      home: const LoginScreen(),
+      routes: {
+        '/login': (context) => const LoginScreen(),
+        '/rooms': (context) => const RoomQrManagementPage(),
+        '/profile': (context) => const ProfileScreen(),
+      },
     );
   }
 }

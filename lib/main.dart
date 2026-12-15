@@ -7,6 +7,7 @@ import 'pages/auth/login_page.dart';
 import 'pages/auth/profile_page.dart';
 import 'pages/student/student_dashboard_page.dart';
 import 'services/user_service.dart';
+import 'pages/admin/admin_main_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +28,7 @@ class CampusCareApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
         useMaterial3: true,
       ),
-      home: const AuthWrapper(),
+      home: const AdminMainPage(),
     );
   }
 }

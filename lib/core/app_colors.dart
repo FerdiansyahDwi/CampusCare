@@ -13,4 +13,10 @@ class AppColors {
   static const Color statusPending = Color(0xFFF59E0B);
   static const Color statusProgress = Color(0xFF3B82F6);
   static const Color statusDone = Color(0xFF10B981);
+
+  // add David (menambahkan warna baru untuk tema mint)
+  static const Color lightMint = Color(0xFFDCEEEB);
+  static const Color textPrimary = Color(0xFF111827);
+  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color closeButtonBg = Color(0xFFF3F4F6);
 }

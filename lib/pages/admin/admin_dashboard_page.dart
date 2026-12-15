@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-
 import '../../core/app_colors.dart';
+import '../../core/smooth_route.dart';
 import 'admin_report_detail_page.dart';
 
 class AdminDashboardPage extends StatefulWidget {
@@ -13,7 +13,6 @@ class AdminDashboardPage extends StatefulWidget {
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
   String _selectedFilter = 'Semua';
 
-  // Data dummy sementara untuk melihat tampilan UI sebelum dihubungkan ke Firestore
   final List _dummyReports = [
     {
       'room': 'Ruang R-204 • Gedung A',
@@ -46,19 +45,17 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     final filteredReports = _selectedFilter == 'Semua'
         ? _dummyReports
         : _dummyReports
-              .where((item) => item['status'] == _selectedFilter)
-              .toList();
+            .where((item) => item['status'] == _selectedFilter)
+            .toList();
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: Column(
         children: [
-          // 1. HEADER & KARTU RINGKASAN
           _buildTopHeader(),
-
-          // 2. FILTER TAB & DAFTAR LAPORAN MASUK
           Expanded(
             child: ListView(
+              physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
               children: [
                 _buildFilterTabs(),
@@ -74,17 +71,26 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                         color: AppColors.textDark,
                       ),
                     ),
-                    Text(
-                      '${filteredReports.length} laporan',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textGrey,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: Text(
+                        '${filteredReports.length} laporan',
+                        key: ValueKey<int>(filteredReports.length),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textGrey,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                ...filteredReports.map((report) => _buildReportCard(report)),
+                ...List.generate(filteredReports.length, (index) {
+                  return _buildAnimatedReportCard(
+                    filteredReports[index],
+                    index,
+                  );
+                }),
               ],
             ),
           ),
@@ -106,7 +112,6 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Baris Sapaan Atas
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -159,8 +164,6 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             ],
           ),
           const SizedBox(height: 20),
-
-          // Kartu Putih Berisi 3 Ringkasan Angka (Pending, Diproses, Selesai)
           Container(
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
             decoration: BoxDecoration(
@@ -239,34 +242,73 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     final filters = ['Semua', 'Pending', 'Diproses', 'Selesai'];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
       child: Row(
         children: filters.map((filter) {
           final isSelected = _selectedFilter == filter;
           return Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(filter),
-              selected: isSelected,
-              onSelected: (_) => setState(() => _selectedFilter = filter),
-              selectedColor: AppColors.primaryTeal,
-              backgroundColor: AppColors.cardWhite,
-              labelStyle: TextStyle(
-                color: isSelected ? Colors.white : AppColors.textDark,
-                fontWeight: FontWeight.w600,
-                fontSize: 12.5,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: BorderSide(
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedFilter = filter),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
                   color: isSelected
                       ? AppColors.primaryTeal
-                      : Colors.grey.shade300,
+                      : AppColors.cardWhite,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected
+                        ? AppColors.primaryTeal
+                        : Colors.grey.shade300,
+                  ),
+                  boxShadow: isSelected
+                      ? [
+                          BoxShadow(
+                            color: AppColors.primaryTeal.withValues(alpha: 0.22),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
+                      : [],
+                ),
+                child: Text(
+                  filter,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.textDark,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                  ),
                 ),
               ),
             ),
           );
         }).toList(),
       ),
+    );
+  }
+
+  Widget _buildAnimatedReportCard(Map report, int index) {
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('${_selectedFilter}_${report['room']}_$index'),
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: 260 + (index * 70)),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 18 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: _buildReportCard(report),
     );
   }
 
@@ -286,109 +328,106 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       badgeText = const Color(0xFFE65100);
     }
 
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => AdminReportDetailPage(report: report),
-          ),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.cardWhite,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppColors.cardWhite,
+        borderRadius: BorderRadius.circular(16),
+        elevation: 0.5,
+        shadowColor: Colors.black.withValues(alpha: 0.08),
+        child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // Thumbnail Foto Sementara
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: AppColors.primaryTeal.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+          splashColor: AppColors.primaryTeal.withValues(alpha: 0.08),
+          highlightColor: AppColors.primaryTeal.withValues(alpha: 0.04),
+          onTap: () {
+            Navigator.push(
+              context,
+              SmoothPageRoute(
+                page: AdminReportDetailPage(report: report),
               ),
-              child: const Icon(
-                Icons.image_outlined,
-                color: AppColors.primaryTeal,
-                size: 28,
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // Informasi Ruangan, Keluhan, dan Pelapor
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTeal.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.image_outlined,
+                    color: AppColors.primaryTeal,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          report['room'] ?? '',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textDark,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              report['room'] ?? '',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textDark,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          overflow: TextOverflow.ellipsis,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: badgeText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${report['category']} • ${report['title']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textDark,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeBg,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: badgeText,
-                          ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${report['reporter']} • ${report['time']}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textGrey,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${report['category']} • ${report['title']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${report['reporter']} • ${report['time']}',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textGrey,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -19,44 +19,29 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final _authService = AuthService();
   final _userService = UserService();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
 
   bool _isStudent = true;
   bool _isLoading = false;
-  bool _obscurePassword = true;
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  // 1. LOGIN MAHASISWA: Email & Password (sesuai prototype)
-  Future<void> _handleStudentLogin() async {
-    if (_emailController.text.trim().isEmpty ||
-        _passwordController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Email kampus dan password wajib diisi'),
-        ),
-      );
-      return;
-    }
-
+  // 1. LOGIN MAHASISWA: Google Sign-In
+  Future<void> _handleStudentGoogleLogin() async {
     setState(() => _isLoading = true);
     try {
-      final user = await _authService.signInAdmin(
-        _emailController.text,
-        _passwordController.text,
-      );
-      if (user == null || !mounted) return;
+      final user = await _authService.signInWithGoogle();
+      if (user == null) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
 
       final profile = await _userService.getUserProfile(user.uid);
       if (!mounted) return;
 
-      if (profile == null || profile.nim.isEmpty) {
+      if (profile != null && profile.role.toLowerCase() == 'admin') {
+        Navigator.pushReplacement(
+          context,
+          SmoothPageRoute(page: const AdminMainPage()),
+        );
+      } else if (profile == null || profile.nim.isEmpty) {
         Navigator.pushReplacement(
           context,
           SmoothPageRoute(page: const CompleteProfilePage()),
@@ -70,16 +55,14 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login gagal: Periksa kembali email atau password Anda'),
-        ),
+        SnackBar(content: Text('Login Mahasiswa gagal: $e')),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // 2. LOGIN ADMIN: Akun Google khusus dengan pengecekan role == 'admin'
+  // 2. LOGIN ADMIN: Google Sign-In khusus dengan pengecekan role == 'admin'
   Future<void> _handleAdminGoogleLogin() async {
     setState(() => _isLoading = true);
     try {
@@ -111,8 +94,9 @@ class _LoginPageState extends State<LoginPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Login Admin gagal: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Login Admin gagal: $e')),
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -189,78 +173,31 @@ class _LoginPageState extends State<LoginPage> {
                                 key: const ValueKey('student_login'),
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  // Banner info sesuai prototype
-                                  Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFE3F2F0),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Row(
-                                      children: const [
-                                        Icon(
-                                          Icons.info_outline_rounded,
-                                          size: 18,
-                                          color: AppColors.primaryTeal,
-                                        ),
-                                        SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            'Masuk menggunakan akun email kampus Anda untuk melaporkan fasilitas.',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.primaryTeal,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                  const Text(
+                                    'Login Mahasiswa',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textDark,
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
-                                  TextField(
-                                    controller: _emailController,
-                                    keyboardType: TextInputType.emailAddress,
-                                    decoration: InputDecoration(
-                                      labelText: 'Email Kampus',
-                                      hintText: 'nama@stmikppkia.ac.id',
-                                      prefixIcon:
-                                          const Icon(Icons.email_outlined),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Masuk menggunakan akun Google Anda untuk mulai melaporkan kerusakan fasilitas kampus.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textGrey,
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
-                                  TextField(
-                                    controller: _passwordController,
-                                    obscureText: _obscurePassword,
-                                    decoration: InputDecoration(
-                                      labelText: 'Password',
-                                      prefixIcon:
-                                          const Icon(Icons.lock_outline),
-                                      suffixIcon: IconButton(
-                                        icon: Icon(
-                                          _obscurePassword
-                                              ? Icons.visibility_off
-                                              : Icons.visibility,
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _obscurePassword =
-                                              !_obscurePassword,
-                                        ),
-                                      ),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 20),
+                                  const SizedBox(height: 24),
                                   SizedBox(
                                     height: 48,
                                     child: ElevatedButton.icon(
                                       onPressed: _isLoading
                                           ? null
-                                          : _handleStudentLogin,
+                                          : _handleStudentGoogleLogin,
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppColors.primaryTeal,
                                         foregroundColor: Colors.white,
@@ -270,7 +207,7 @@ class _LoginPageState extends State<LoginPage> {
                                         ),
                                       ),
                                       icon: const Icon(
-                                        Icons.arrow_forward_rounded,
+                                        Icons.login_rounded,
                                         size: 20,
                                       ),
                                       label: _isLoading
@@ -283,10 +220,10 @@ class _LoginPageState extends State<LoginPage> {
                                               ),
                                             )
                                           : const Text(
-                                              'Masuk',
+                                              'Masuk dengan Google',
                                               style: TextStyle(
                                                 fontWeight: FontWeight.bold,
-                                                fontSize: 15,
+                                                fontSize: 14.5,
                                               ),
                                             ),
                                     ),

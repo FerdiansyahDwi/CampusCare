@@ -15,7 +15,6 @@ class RoomQrManagementPage extends StatefulWidget {
 
 class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
   final GlobalKey _stickerKey = GlobalKey();
-  int _selectedNavIndex = 1; // Tab aktif: Manage Rooms
 
   final List<RoomModel> _rooms = [
     const RoomModel(

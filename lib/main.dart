@@ -63,6 +63,11 @@ class AuthWrapper extends StatelessWidget {
           return const LoginPage();
         }
 
+        // Cek langsung email resmi Admin sebelum mengecek profil mahasiswa di Firestore
+        if (user.email?.toLowerCase() == 'admin@campuscare.ac.id') {
+          return const AdminMainPage();
+        }
+
         return FutureBuilder<UserModel?>(
           future: UserService().getUserProfile(user.uid),
           builder: (context, profileSnap) {

@@ -1,8 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
 import 'core/app_colors.dart';
 import 'models/user_model.dart';
+import 'pages/admin/admin_main_page.dart';
 import 'pages/auth/login_page.dart';
 import 'pages/auth/profile_page.dart';
 import 'pages/student/student_dashboard_page.dart';
@@ -26,6 +29,12 @@ class CampusCareApp extends StatelessWidget {
         scaffoldBackgroundColor: AppColors.background,
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
         useMaterial3: true,
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          },
+        ),
       ),
       home: const AuthWrapper(),
     );
@@ -40,7 +49,6 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        // 1. Tampilkan loading sebentar saat Firebase mengecek sesi tersimpan
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: AppColors.background,
@@ -51,40 +59,29 @@ class AuthWrapper extends StatelessWidget {
         }
 
         final user = snapshot.data;
-
-        // 2. Jika belum login -> tampilkan halaman Login
         if (user == null) {
           return const LoginPage();
         }
 
-        // 3. Jika email adalah Admin Sarpras -> langsung ke Dashboard Admin
-        if (user.email?.toLowerCase() == 'admin@campuscare.ac.id') {
-          return Scaffold(
-            appBar: AppBar(
-              title: const Text('Admin Dashboard (Placeholder)'),
-              backgroundColor: AppColors.primaryTeal,
-              foregroundColor: Colors.white,
-            ),
-            body: const Center(
-              child: Text('Berhasil Masuk sebagai Admin Sarpras!'),
-            ),
-          );
-        }
-
-        // 4. Jika Mahasiswa -> cek apakah Nama & NIM sudah tersimpan di Firestore
         return FutureBuilder<UserModel?>(
           future: UserService().getUserProfile(user.uid),
-          builder: (context, profileSnapshot) {
-            if (profileSnapshot.connectionState == ConnectionState.waiting) {
+          builder: (context, profileSnap) {
+            if (profileSnap.connectionState == ConnectionState.waiting) {
               return const Scaffold(
                 backgroundColor: AppColors.background,
                 body: Center(
-                  child: CircularProgressIndicator(color: AppColors.primaryTeal),
+                  child: CircularProgressIndicator(
+                    color: AppColors.primaryTeal,
+                  ),
                 ),
               );
             }
 
-            final profile = profileSnapshot.data;
+            final profile = profileSnap.data;
+            if (profile != null && profile.role.toLowerCase() == 'admin') {
+              return const AdminMainPage();
+            }
+
             if (profile == null || profile.nim.isEmpty) {
               return const CompleteProfilePage();
             }

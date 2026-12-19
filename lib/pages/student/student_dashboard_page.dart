@@ -9,8 +9,10 @@ import '../../widgets/student/facility_category_grid.dart';
 import '../../widgets/student/recent_reports_section.dart';
 import '../../widgets/student/student_bottom_nav.dart';
 import 'campus_info_page.dart';
+import 'create_report_page.dart';
 import 'notifications_page.dart';
 import 'report_detail.dart';
+import 'scan_qr_page.dart';
 
 class StudentDashboardPage extends StatefulWidget {
   const StudentDashboardPage({super.key});
@@ -24,13 +26,18 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
   int _selectedIndex = 0;
 
-  void _openQrScanner() {
-    // Nanti diarahkan ke halaman QR Scanner
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Menunggu integrasi halaman Scan QR Ruangan'),
-      ),
+  Future<void> _openQrScanner() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ScanQrPage()),
     );
+
+    if (result != null && mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CreateReportPage(room: result)),
+      );
+    }
   }
 
   void _openNotifications() {
@@ -42,8 +49,18 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${date.day.toString().padLeft(2, '0')} ${months[date.month - 1]} ${date.year}';
   }
@@ -54,7 +71,6 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
       builder: (context, snapshot) {
         final reports = snapshot.data ?? [];
 
-        // Ubah List<ReportModel> ke format Map yang dipakai widget RecentReportsSection aslimu
         final mappedReports = reports.map((r) {
           return {
             'room': '${r.roomName} • ${r.roomCode}',
@@ -92,9 +108,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => ReportDetailPage(
-                          report: reports[index],
-                        ),
+                        builder: (_) =>
+                            ReportDetailPage(report: reports[index]),
                       ),
                     );
                   },

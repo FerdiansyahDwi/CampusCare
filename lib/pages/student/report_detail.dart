@@ -1,154 +1,183 @@
 import 'package:flutter/material.dart';
+
 import '../../core/app_colors.dart';
-import '../../widgets/student/status_timeline_card.dart';
+import '../../models/report_model.dart';
+import '../../services/report_service.dart';
 
 class ReportDetailPage extends StatefulWidget {
-  final Map<String, String> report;
-  final ValueChanged<String>? onUpdateTitle;
-  final VoidCallback? onDeleteReport;
+  final ReportModel report;
 
-  const ReportDetailPage({
-    super.key,
-    required this.report,
-    this.onUpdateTitle,
-    this.onDeleteReport,
-  });
+  const ReportDetailPage({super.key, required this.report});
 
   @override
   State<ReportDetailPage> createState() => _ReportDetailPageState();
 }
 
 class _ReportDetailPageState extends State<ReportDetailPage> {
+  final _reportService = ReportService();
   late String _currentTitle;
+  bool _isProcessing = false;
 
   @override
   void initState() {
     super.initState();
-    _currentTitle = widget.report['title'] ?? '';
+    _currentTitle = widget.report.title;
   }
 
-  Color _getStatusColor(String status) {
-    if (status == 'Diproses') return AppColors.statusProgress;
-    if (status == 'Selesai') return AppColors.statusDone;
-    return AppColors.statusPending;
-  }
+  // Dialog Edit Deskripsi Keluhan (khusus status Pending)
+  Future<void> _showEditDialog() async {
+    final editController = TextEditingController(text: _currentTitle);
 
-  void _showEditDialog() {
-    final controller = TextEditingController(text: _currentTitle);
-    showDialog(
+    final updatedText = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit Deskripsi Kerusakan'),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Deskripsi Keluhan'),
         content: TextField(
-          controller: controller,
+          controller: editController,
           maxLines: 3,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            hintText: 'Masukkan keterangan kerusakan baru...',
+          decoration: InputDecoration(
+            hintText: 'Masukkan detail kerusakan...',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Batal'),
           ),
           ElevatedButton(
+            onPressed: () {
+              if (editController.text.trim().isNotEmpty) {
+                Navigator.pop(ctx, editController.text.trim());
+              }
+            },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryTeal,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                setState(() => _currentTitle = controller.text.trim());
-                widget.onUpdateTitle?.call(_currentTitle);
-              }
-              Navigator.pop(context);
-            },
             child: const Text('Simpan'),
           ),
         ],
       ),
     );
+
+    if (updatedText == null || updatedText == _currentTitle) return;
+
+    setState(() => _isProcessing = true);
+    try {
+      await _reportService.updateReportDescription(
+        widget.report.id,
+        updatedText,
+      );
+      if (!mounted) return;
+      setState(() => _currentTitle = updatedText);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Deskripsi laporan berhasil diperbarui')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal memperbarui laporan: $e')));
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
   }
 
-  void _confirmDelete() {
-    showDialog(
+  // Dialog Konfirmasi Hapus Laporan (khusus status Pending)
+  Future<void> _confirmDelete() async {
+    final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: const Text('Hapus Laporan?'),
         content: const Text(
-          'Laporan yang dihapus tidak dapat dikembalikan. Lanjutkan?',
+          'Laporan kerusakan ini akan dibatalkan dan dihapus permanen dari sistem.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Batal'),
           ),
           ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              Navigator.pop(context); // Tutup dialog
-              widget.onDeleteReport?.call();
-              Navigator.pop(context); // Kembali ke dashboard
-            },
             child: const Text('Hapus'),
           ),
         ],
       ),
     );
+
+    if (confirm != true) return;
+
+    setState(() => _isProcessing = true);
+    try {
+      await _reportService.deleteReport(widget.report.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Laporan berhasil dihapus')));
+      Navigator.pop(context); // Kembali ke Dashboard
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal menghapus laporan: $e')));
+      setState(() => _isProcessing = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = widget.report['status'] ?? 'Pending';
-    final badgeColor = _getStatusColor(status);
+    final report = widget.report;
+    final bool isPending = report.status == 'Pending';
+
+    Color statusColor;
+    switch (report.status) {
+      case 'Diproses':
+        statusColor = Colors.orange;
+        break;
+      case 'Selesai':
+        statusColor = Colors.green;
+        break;
+      default:
+        statusColor = Colors.amber.shade700;
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
+        title: const Text('Detail Laporan'),
         backgroundColor: AppColors.primaryTeal,
         foregroundColor: Colors.white,
-        title: const Text(
-          'Detail Laporan',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Foto Kerusakan
-            Container(
-              height: 190,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.lightTeal,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.image_outlined, size: 52, color: AppColors.primaryTeal),
-                  SizedBox(height: 8),
-                  Text(
-                    'Foto Kerusakan Fasilitas',
-                    style: TextStyle(color: AppColors.primaryTeal, fontSize: 13),
-                  ),
-                ],
-              ),
+            // 1. Foto Bukti Kerusakan dari Mahasiswa
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: report.imageUrl.isNotEmpty
+                  ? Image.network(
+                      report.imageUrl,
+                      height: 220,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _buildImagePlaceholder(),
+                    )
+                  : _buildImagePlaceholder(),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
 
-            // Kartu Informasi Utama
+            // 2. Kartu Informasi Ruangan, Status & Keluhan
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: AppColors.cardWhite,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,32 +186,38 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
-                          color: AppColors.lightTeal,
+                          color: AppColors.primaryTeal.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          widget.report['category'] ?? 'Umum',
+                          '${report.roomName} (${report.roomCode})',
                           style: const TextStyle(
-                            color: AppColors.primaryTeal,
-                            fontWeight: FontWeight.bold,
                             fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryTeal,
                           ),
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
+                          color: statusColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          status,
+                          report.status,
                           style: TextStyle(
-                            color: badgeColor,
-                            fontWeight: FontWeight.bold,
                             fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: statusColor,
                           ),
                         ),
                       ),
@@ -190,130 +225,186 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
+                    'Kategori: ${report.category}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textGrey,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
                     _currentTitle,
                     style: const TextStyle(
-                      fontSize: 17,
+                      fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: AppColors.textDark,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.meeting_room_outlined, size: 16, color: AppColors.textGrey),
-                      const SizedBox(width: 6),
-                      Text(
-                        widget.report['room'] ?? '',
-                        style: const TextStyle(fontSize: 13, color: AppColors.textGrey),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(Icons.calendar_today_outlined, size: 15, color: AppColors.textGrey),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Dilaporkan pada ${widget.report['date'] ?? ''}',
-                        style: const TextStyle(fontSize: 12.5, color: AppColors.textGrey),
-                      ),
-                    ],
+                  const Divider(height: 24),
+                  Text(
+                    'Pelapor: ${report.userName} (${report.nim})',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textGrey,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
 
-            // Timeline Progres
-            StatusTimelineCard(currentStatus: status),
-            const SizedBox(height: 16),
-
-            // Foto Bukti Perbaikan (Hanya muncul jika Selesai)
-            if (status == 'Selesai')
+            // 3. Bukti Perbaikan Admin (Muncul jika sudah Selesai / ada catatan)
+            if (report.status == 'Selesai' ||
+                report.repairImageUrl.isNotEmpty ||
+                report.adminNote.isNotEmpty) ...[
+              const SizedBox(height: 18),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: AppColors.cardWhite,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.statusDone.withValues(alpha: 0.4)),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: Colors.green.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.verified, color: AppColors.statusDone, size: 20),
+                        Icon(
+                          Icons.verified_rounded,
+                          color: Colors.green,
+                          size: 20,
+                        ),
                         SizedBox(width: 8),
                         Text(
-                          'Bukti Perbaikan Teknisi',
+                          'Tindak Lanjut & Bukti Perbaikan',
                           style: TextStyle(
-                            fontSize: 14.5,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textDark,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Container(
-                      height: 130,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: AppColors.statusDone.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                    if (report.adminNote.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        report.adminNote,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.textDark,
+                        ),
                       ),
-                      child: const Center(
-                        child: Text(
-                          'Foto Fasilitas Setelah Diperbaiki',
-                          style: TextStyle(color: AppColors.statusDone, fontSize: 12.5),
+                    ],
+                    if (report.repairImageUrl.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          report.repairImageUrl,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 24),
+
+            // 4. Tombol Aksi Mahasiswa (Hanya aktif jika status masih 'Pending')
+            if (isPending) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isProcessing ? null : _showEditDialog,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primaryTeal,
+                        side: const BorderSide(color: AppColors.primaryTeal),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit Keluhan'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _isProcessing ? null : _confirmDelete,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade600,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Hapus'),
+                    ),
+                  ),
+                ],
+              ),
+            ] else ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline,
+                      color: AppColors.textGrey,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Laporan sudah berstatus "${report.status}" sehingga tidak dapat diubah atau dihapus.',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textGrey,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-
-            // Tombol Edit & Hapus (Hanya muncul jika masih Pending)
-            if (status == 'Pending') ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _showEditDialog,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryTeal,
-                        side: const BorderSide(color: AppColors.primaryTeal),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Edit Laporan'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _confirmDelete,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red.shade600,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Hapus'),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildImagePlaceholder() {
+    return Container(
+      height: 180,
+      color: Colors.grey.shade200,
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.image_not_supported_outlined,
+            size: 42,
+            color: AppColors.textGrey,
+          ),
+          SizedBox(height: 6),
+          Text(
+            'Tidak ada lampiran foto',
+            style: TextStyle(fontSize: 12.5, color: AppColors.textGrey),
+          ),
+        ],
       ),
     );
   }

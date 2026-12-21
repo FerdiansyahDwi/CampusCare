@@ -1,4 +1,3 @@
-// add David (menambakan file baru untuk qr management page widget)
 import 'package:flutter/material.dart';
 import '../core/app_colors.dart';
 import '../models/room_model.dart';
@@ -15,6 +14,7 @@ class RoomQrManagementPage extends StatefulWidget {
 
 class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
   final GlobalKey _stickerKey = GlobalKey();
+  bool _isDownloading = false;
 
   final List<RoomModel> _rooms = [
     const RoomModel(
@@ -60,7 +60,8 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
           children: [
             TextField(
               controller: codeController,
-              decoration: const InputDecoration(labelText: 'Room Code (e.g. R-301)'),
+              decoration:
+                  const InputDecoration(labelText: 'Room Code (e.g. R-301)'),
             ),
             TextField(
               controller: nameController,
@@ -68,7 +69,8 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
             ),
             TextField(
               controller: locationController,
-              decoration: const InputDecoration(labelText: 'Location (Floor & Building)'),
+              decoration: const InputDecoration(
+                  labelText: 'Location (Floor & Building)'),
             ),
           ],
         ),
@@ -83,7 +85,9 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
               foregroundColor: Colors.white,
             ),
             onPressed: () {
-              if (codeController.text.isEmpty || nameController.text.isEmpty) return;
+              if (codeController.text.isEmpty || nameController.text.isEmpty) {
+                return;
+              }
               setState(() {
                 final newRoom = RoomModel(
                   id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -106,12 +110,13 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
   }
 
   Future<void> _handleDownloadPng() async {
-    if (_selectedRoom == null) return;
+    if (_selectedRoom == null || _isDownloading) return;
 
+    setState(() => _isDownloading = true);
     try {
       final safeCode =
           _selectedRoom!.code.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-      final savedPath = await QrDownloadService.saveStickerAsPng(
+      final savedName = await QrDownloadService.saveStickerAsPng(
         boundaryKey: _stickerKey,
         fileName: 'CampusCare_$safeCode',
       );
@@ -120,8 +125,8 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            savedPath != null
-                ? 'Berhasil diunduh: CampusCare_$safeCode.png'
+            savedName != null
+                ? 'Berhasil disimpan ke Galeri: $savedName'
                 : 'Gagal membuat gambar stiker.',
           ),
           backgroundColor: AppColors.primaryTeal,
@@ -135,6 +140,8 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
           backgroundColor: Colors.redAccent,
         ),
       );
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
     }
   }
 
@@ -165,13 +172,15 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                     icon: const Icon(Icons.add, size: 18),
                     label: const Text(
                       'Add Room',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryTeal,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
                       shape: const StadiumBorder(),
                     ),
                   ),

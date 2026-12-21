@@ -44,6 +44,7 @@ dependencies:
   http: ^1.7.0
   mobile_scanner: ^7.5.1
   gal: ^3.0.2
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   flutter_test:

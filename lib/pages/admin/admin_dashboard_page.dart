@@ -3,6 +3,7 @@ import '../../core/app_colors.dart';
 import '../../core/smooth_route.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import 'admin_info_page.dart';
 import 'admin_report_detail_page.dart';
 
 class AdminDashboardPage extends StatefulWidget {
@@ -198,16 +199,28 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               ),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.notifications_none_rounded,
-                      color: Colors.white,
-                      size: 22,
+                  // Tombol lonceng -> Kelola Info / Blog Kampus
+                  Material(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          SmoothPageRoute(
+                            page: const AdminInfoPage(),
+                          ),
+                        );
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.all(9),
+                        child: Icon(
+                          Icons.notifications_none_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

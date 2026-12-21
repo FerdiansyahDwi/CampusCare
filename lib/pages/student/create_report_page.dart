@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
+import '../../services/notification_service.dart';
 import '../../services/report_service.dart';
 import '../../services/room_service.dart';
 import '../../services/user_service.dart';
@@ -144,7 +145,7 @@ class _CreateReportPageState extends State<CreateReportPage> {
 
       final profile = await _userService.getUserProfile(user.uid);
 
-      // Saat ini menyimpan path lokal / placeholder sampai Firebase Storage diaktifkan
+      // Saat ini menyimpan path lokal / placeholder sampai Cloudinary disambungkan
       final imageUrl = _selectedImage?.path ?? '';
 
       final report = ReportModel(
@@ -164,6 +165,15 @@ class _CreateReportPageState extends State<CreateReportPage> {
       );
 
       await _reportService.createReport(report);
+
+      // Simpan notifikasi otomatis setelah laporan berhasil terkirim
+      await NotificationService().addNotification(
+        userId: user.uid,
+        title: 'Laporan Terkirim',
+        message: 'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',
+        type: 'create',
+      );
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -318,8 +328,7 @@ class _CreateReportPageState extends State<CreateReportPage> {
                       labelStyle: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color:
-                            isSelected ? Colors.white : AppColors.textDark,
+                        color: isSelected ? Colors.white : AppColors.textDark,
                       ),
                       selectedColor: AppColors.primaryTeal,
                       backgroundColor: AppColors.cardWhite,

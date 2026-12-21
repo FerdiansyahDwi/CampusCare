@@ -92,6 +92,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
               DashboardHeader(
                 onScanTap: _openQrScanner,
                 onNotificationTap: _openNotifications,
+                onProfileTap: () => setState(() => _selectedIndex = 3),
               ),
               const SizedBox(height: 20),
               const FacilityCategoryGrid(),
@@ -130,7 +131,9 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Widget build(BuildContext context) {
     final List<Widget> pages = [
       _buildHomeBody(),
-      const StudentHistoryPage(),
+      StudentHistoryPage(
+        onProfileTap: () => setState(() => _selectedIndex = 3),
+      ),
       const CampusInfoPage(),
       const StudentProfilePage(),
     ];

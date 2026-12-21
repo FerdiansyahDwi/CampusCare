@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import 'notifications_page.dart';
 import 'report_detail.dart';
+import 'student_profile_page.dart';
 
 class StudentHistoryPage extends StatefulWidget {
-  const StudentHistoryPage({super.key});
+  final VoidCallback? onProfileTap;
+  const StudentHistoryPage({super.key, this.onProfileTap});
 
   @override
   State<StudentHistoryPage> createState() => _StudentHistoryPageState();
@@ -223,10 +226,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => ReportDetailPage(
-              report: report,
-              isReadOnly: true,
-            ),
+            builder: (context) =>
+                ReportDetailPage(report: report, isReadOnly: true),
           ),
         );
       },
@@ -393,16 +394,35 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () {},
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const NotificationsPage(),
+                              ),
+                            );
+                          },
                           icon: const Icon(
                             Icons.notifications_none_rounded,
                             color: Colors.white,
                           ),
                         ),
-                        const CircleAvatar(
-                          radius: 18,
-                          backgroundColor: Color(0xFFD1E7E4),
-                          child: Icon(Icons.person, color: Color(0xFF134E4A)),
+                        GestureDetector(
+                          onTap:
+                              widget.onProfileTap ??
+                              () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const StudentProfilePage(),
+                                  ),
+                                );
+                              },
+                          child: const CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Color(0xFFD1E7E4),
+                            child: Icon(Icons.person, color: Color(0xFF134E4A)),
+                          ),
                         ),
                       ],
                     ),

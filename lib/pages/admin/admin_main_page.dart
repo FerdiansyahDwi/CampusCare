@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../core/app_colors.dart';
 import '../room_qr_management_page.dart';
 import 'admin_dashboard_page.dart';
@@ -14,14 +15,14 @@ class AdminMainPage extends StatefulWidget {
 class _AdminMainPageState extends State<AdminMainPage> {
   int _currentIndex = 0;
 
-  final List<Widget> _pages = const [
-    AdminDashboardPage(),
-    RoomQrManagementPage(),
-    AdminProfilePage(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final List<Widget> pages = [
+      AdminDashboardPage(onProfileTap: () => setState(() => _currentIndex = 2)),
+      const RoomQrManagementPage(),
+      const AdminProfilePage(),
+    ];
+
     return Scaffold(
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
@@ -41,7 +42,7 @@ class _AdminMainPageState extends State<AdminMainPage> {
         },
         child: KeyedSubtree(
           key: ValueKey<int>(_currentIndex),
-          child: _pages[_currentIndex],
+          child: pages[_currentIndex],
         ),
       ),
       bottomNavigationBar: NavigationBarTheme(
@@ -74,25 +75,13 @@ class _AdminMainPageState extends State<AdminMainPage> {
           },
           destinations: const [
             NavigationDestination(
-              icon: Icon(
-                Icons.dashboard_outlined,
-                color: AppColors.textGrey,
-              ),
-              selectedIcon: Icon(
-                Icons.dashboard_rounded,
-                color: Colors.white,
-              ),
+              icon: Icon(Icons.dashboard_outlined, color: AppColors.textGrey),
+              selectedIcon: Icon(Icons.dashboard_rounded, color: Colors.white),
               label: 'Dashboard',
             ),
             NavigationDestination(
-              icon: Icon(
-                Icons.qr_code_2_outlined,
-                color: AppColors.textGrey,
-              ),
-              selectedIcon: Icon(
-                Icons.qr_code_2_rounded,
-                color: Colors.white,
-              ),
+              icon: Icon(Icons.qr_code_2_outlined, color: AppColors.textGrey),
+              selectedIcon: Icon(Icons.qr_code_2_rounded, color: Colors.white),
               label: 'Kelola Ruangan',
             ),
             NavigationDestination(
@@ -100,10 +89,7 @@ class _AdminMainPageState extends State<AdminMainPage> {
                 Icons.person_outline_rounded,
                 color: AppColors.textGrey,
               ),
-              selectedIcon: Icon(
-                Icons.person_rounded,
-                color: Colors.white,
-              ),
+              selectedIcon: Icon(Icons.person_rounded, color: Colors.white),
               label: 'Profil',
             ),
           ],

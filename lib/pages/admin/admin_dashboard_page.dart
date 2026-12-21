@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
+
 import '../../core/app_colors.dart';
 import '../../core/smooth_route.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
 import 'admin_info_page.dart';
+import 'admin_profile_page.dart';
 import 'admin_report_detail_page.dart';
 
 class AdminDashboardPage extends StatefulWidget {
-  const AdminDashboardPage({super.key});
+  final VoidCallback? onProfileTap;
+
+  const AdminDashboardPage({super.key, this.onProfileTap});
 
   @override
   State<AdminDashboardPage> createState() => _AdminDashboardPageState();
@@ -19,8 +23,18 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
 
   String _formatShortDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final now = DateTime.now();
     if (date.year == now.year &&
@@ -43,19 +57,20 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           final allReports = snapshot.data ?? [];
 
           // Hitung ringkasan jumlah status secara real-time
-          final pendingCount =
-              allReports.where((r) => r.status == 'Pending').length;
-          final progressCount =
-              allReports.where((r) => r.status == 'Diproses').length;
-          final doneCount =
-              allReports.where((r) => r.status == 'Selesai').length;
+          final pendingCount = allReports
+              .where((r) => r.status == 'Pending')
+              .length;
+          final progressCount = allReports
+              .where((r) => r.status == 'Diproses')
+              .length;
+          final doneCount = allReports
+              .where((r) => r.status == 'Selesai')
+              .length;
 
           // Filter daftar laporan sesuai chip yang dipilih
           final filteredReports = _selectedFilter == 'Semua'
               ? allReports
-              : allReports
-                  .where((r) => r.status == _selectedFilter)
-                  .toList();
+              : allReports.where((r) => r.status == _selectedFilter).toList();
 
           return Column(
             children: [
@@ -208,9 +223,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       onTap: () {
                         Navigator.push(
                           context,
-                          SmoothPageRoute(
-                            page: const AdminInfoPage(),
-                          ),
+                          SmoothPageRoute(page: const AdminInfoPage()),
                         );
                       },
                       child: const Padding(
@@ -224,12 +237,28 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const CircleAvatar(
-                    radius: 20,
-                    backgroundColor: Colors.white,
-                    child: Icon(
-                      Icons.admin_panel_settings_rounded,
-                      color: AppColors.primaryTeal,
+                  // Tombol profil -> Tab Profil Admin
+                  Material(
+                    color: Colors.white,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap:
+                          widget.onProfileTap ??
+                          () {
+                            Navigator.push(
+                              context,
+                              SmoothPageRoute(page: const AdminProfilePage()),
+                            );
+                          },
+                      child: const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.admin_panel_settings_rounded,
+                          color: AppColors.primaryTeal,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -343,7 +372,9 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: AppColors.primaryTeal.withValues(alpha: 0.22),
+                            color: AppColors.primaryTeal.withValues(
+                              alpha: 0.22,
+                            ),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
@@ -419,9 +450,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           onTap: () {
             Navigator.push(
               context,
-              SmoothPageRoute(
-                page: AdminReportDetailPage(report: report),
-              ),
+              SmoothPageRoute(page: AdminReportDetailPage(report: report)),
             );
           },
           child: Padding(

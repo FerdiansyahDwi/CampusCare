@@ -4,11 +4,13 @@ import '../../core/app_colors.dart';
 class DashboardHeader extends StatelessWidget {
   final VoidCallback onScanTap;
   final VoidCallback onNotificationTap;
+  final VoidCallback? onProfileTap;
 
   const DashboardHeader({
     super.key,
     required this.onScanTap,
     required this.onNotificationTap,
+    this.onProfileTap,
   });
 
   @override
@@ -88,10 +90,13 @@ class DashboardHeader extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const CircleAvatar(
-                      radius: 19,
-                      backgroundColor: Colors.white,
-                      child: Icon(Icons.person, color: AppColors.primaryTeal),
+                    GestureDetector(
+                      onTap: onProfileTap,
+                      child: const CircleAvatar(
+                        radius: 19,
+                        backgroundColor: Colors.white,
+                        child: Icon(Icons.person, color: AppColors.primaryTeal),
+                      ),
                     ),
                   ],
                 ),

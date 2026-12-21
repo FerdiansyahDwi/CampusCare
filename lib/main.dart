@@ -9,11 +9,13 @@ import 'pages/admin/admin_main_page.dart';
 import 'pages/auth/login_page.dart';
 import 'pages/auth/profile_page.dart';
 import 'pages/student/student_dashboard_page.dart';
+import 'services/notification_service.dart';
 import 'services/user_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await NotificationService().initLocalNotifications();
   runApp(const CampusCareApp());
 }
 

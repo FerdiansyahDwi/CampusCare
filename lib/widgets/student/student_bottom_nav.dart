@@ -47,7 +47,7 @@ class StudentBottomNav extends StatelessWidget {
               ),
             ),
           ),
-          _navItem(Icons.notifications_none_rounded, 'Info', 2),
+          _navItem(Icons.info_outline_rounded, 'Info', 2),
           _navItem(Icons.person_outline_rounded, 'Profil', 3),
         ],
       ),

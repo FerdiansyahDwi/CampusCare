@@ -52,9 +52,7 @@ class _ScanQrPageState extends State<ScanQrPage> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Kode ruangan "$roomCode" tidak ditemukan di sistem.',
-            ),
+            content: Text('Kode ruangan "$roomCode" tidak ditemukan di sistem.'),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -388,9 +386,7 @@ class _ScanQrPageState extends State<ScanQrPage> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: _isTorchOn
-                                  ? AppColors.primaryTeal.withValues(
-                                      alpha: 0.15,
-                                    )
+                                  ? AppColors.primaryTeal.withValues(alpha: 0.15)
                                   : const Color(0xFFF0F4F3),
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -440,15 +436,11 @@ class _ScanQrPageState extends State<ScanQrPage> {
                         SizedBox(
                           height: 46,
                           child: ElevatedButton(
-                            onPressed: _isProcessing
-                                ? null
-                                : _handleManualSubmit,
+                            onPressed: _isProcessing ? null : _handleManualSubmit,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primaryTeal,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -480,7 +472,10 @@ class _ScannerOverlayPainter extends CustomPainter {
   final double scanBoxSize;
   final double verticalOffset;
 
-  _ScannerOverlayPainter({required this.scanBoxSize, this.verticalOffset = 0});
+  _ScannerOverlayPainter({
+    required this.scanBoxSize,
+    this.verticalOffset = 0,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {

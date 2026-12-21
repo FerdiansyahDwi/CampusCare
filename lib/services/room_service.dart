@@ -10,25 +10,62 @@ class RoomData {
     required this.roomName,
     required this.building,
   });
+
+  factory RoomData.fromMap(Map<String, dynamic> map, String docId) {
+    return RoomData(
+      code: map['code'] ?? docId,
+      roomName: map['roomName'] ?? '',
+      building: map['building'] ?? '',
+    );
+  }
 }
 
 class RoomService {
   final CollectionReference _roomsRef =
       FirebaseFirestore.instance.collection('rooms');
 
-  // Mencari data ruangan berdasarkan hasil scan barcode/QR Code
-  Future<RoomData?> getRoomByCode(String scannedCode) async {
-    final cleanCode = scannedCode.trim();
-    if (cleanCode.isEmpty) return null;
+  /// Simpan ruangan baru ke Firestore dengan Document ID = roomCode (misal: "R-301")
+  Future<void> addRoom({
+    required String code,
+    required String roomName,
+    required String building,
+  }) async {
+    final docId = code.trim().toUpperCase();
+    await _roomsRef.doc(docId).set({
+      'code': docId,
+      'roomName': roomName.trim(),
+      'building': building.trim(),
+      'qrData': 'campuscare://report?room=$docId',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
 
-    final doc = await _roomsRef.doc(cleanCode).get();
-    if (!doc.exists) return null;
+  /// Stream real-time semua ruangan untuk Admin
+  Stream<QuerySnapshot> streamRooms() {
+    return _roomsRef.orderBy('code').snapshots();
+  }
 
-    final data = doc.data() as Map<String, dynamic>;
-    return RoomData(
-      code: doc.id,
-      roomName: data['roomName'] ?? doc.id,
-      building: data['building'] ?? 'Area Kampus',
-    );
+  /// Cari data ruangan berdasarkan kode hasil Scan QR (dipakai ScanQrPage)
+  Future<RoomData?> getRoomByCode(String code) async {
+    final normalized = code.trim().toUpperCase();
+    if (normalized.isEmpty) return null;
+
+    // 1. Cek langsung berdasarkan Document ID
+    final doc = await _roomsRef.doc(normalized).get();
+    if (doc.exists && doc.data() != null) {
+      return RoomData.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+    }
+
+    // 2. Fallback: cari berdasarkan field 'code' (jika doc ID lama di Firestore berbeda)
+    final query = await _roomsRef
+        .where('code', isEqualTo: normalized)
+        .limit(1)
+        .get();
+    if (query.docs.isNotEmpty) {
+      final first = query.docs.first;
+      return RoomData.fromMap(first.data() as Map<String, dynamic>, first.id);
+    }
+
+    return null;
   }
 }

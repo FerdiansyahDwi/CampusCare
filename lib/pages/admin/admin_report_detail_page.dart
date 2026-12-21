@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
+import '../../services/cloudinary_service.dart';
 import '../../services/report_service.dart';
 
 class AdminReportDetailPage extends StatefulWidget {
@@ -13,44 +18,147 @@ class AdminReportDetailPage extends StatefulWidget {
 }
 
 class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
+  final CloudinaryService _cloudinaryService = CloudinaryService();
   final ReportService _reportService = ReportService();
-  late String _selectedStatus;
+  final ImagePicker _picker = ImagePicker();
   final TextEditingController _noteController = TextEditingController();
-  final TextEditingController _repairUrlController = TextEditingController();
+
+  late String _selectedStatus;
+  late String _existingRepairImageUrl;
+  File? _selectedRepairImage;
   bool _isSaving = false;
+  String _loadingText = 'Menyimpan...';
 
   @override
   void initState() {
     super.initState();
     _selectedStatus = widget.report.status;
     _noteController.text = widget.report.adminNote;
-    _repairUrlController.text = widget.report.repairImageUrl;
+    _existingRepairImageUrl = widget.report.repairImageUrl;
   }
 
   @override
   void dispose() {
     _noteController.dispose();
-    _repairUrlController.dispose();
     super.dispose();
   }
 
   String _formatDate(DateTime date) {
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
     ];
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     return '${date.day} ${months[date.month - 1]} ${date.year}, $hour:$minute WIB';
   }
 
-  Future<void> _handleSaveRepair() async {
-    setState(() => _isSaving = true);
+  Future<void> _pickRepairImage(ImageSource source) async {
     try {
+      final XFile? picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 75,
+        maxWidth: 1280,
+      );
+      if (picked != null) {
+        setState(() => _selectedRepairImage = File(picked.path));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal mengambil foto: $e')),
+      );
+    }
+  }
+
+  void _showImageSourceSheet() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pilih Foto Bukti Perbaikan',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTeal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: AppColors.primaryTeal,
+                  ),
+                ),
+                title: const Text('Ambil Foto dari Kamera'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickRepairImage(ImageSource.camera);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTeal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_rounded,
+                    color: AppColors.primaryTeal,
+                  ),
+                ),
+                title: const Text('Pilih dari Galeri / File'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickRepairImage(ImageSource.gallery);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleSaveRepair() async {
+    setState(() {
+      _isSaving = true;
+      _loadingText = _selectedRepairImage != null
+          ? 'Mengunggah foto...'
+          : 'Menyimpan...';
+    });
+
+    try {
+      String repairImageUrl = _existingRepairImageUrl;
+      if (_selectedRepairImage != null) {
+        repairImageUrl =
+            await _cloudinaryService.uploadImage(_selectedRepairImage!);
+        if (!mounted) return;
+        setState(() => _loadingText = 'Menyimpan perubahan...');
+      }
+
       await _reportService.updateReportStatus(
         reportId: widget.report.id,
         newStatus: _selectedStatus,
-        repairImageUrl: _repairUrlController.text.trim(),
+        repairImageUrl: repairImageUrl,
         adminNote: _noteController.text.trim(),
       );
 
@@ -124,7 +232,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
                     )
                   : const Icon(Icons.check_circle_outline_rounded),
               label: Text(
-                _isSaving ? 'Menyimpan...' : 'Simpan & Beri Tahu Pelapor',
+                _isSaving ? _loadingText : 'Simpan & Beri Tahu Pelapor',
                 style: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -181,7 +289,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
                     height: 185,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
+                    errorBuilder: (_, _, _) =>
                         _buildPhotoPlaceholder('Gagal memuat foto kerusakan'),
                   )
                 : _buildPhotoPlaceholder('Tidak ada lampiran foto dari pelapor'),
@@ -362,7 +470,8 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
   }
 
   Widget _buildRepairPhotoCard() {
-    final previewUrl = _repairUrlController.text.trim();
+    final hasNewPhoto = _selectedRepairImage != null;
+    final hasExistingPhoto = _existingRepairImageUrl.isNotEmpty;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -384,57 +493,144 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
                   color: AppColors.textDark,
                 ),
               ),
-              if (previewUrl.isNotEmpty)
+              if (hasNewPhoto || hasExistingPhoto)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE8F5E9),
+                    color: hasNewPhoto
+                        ? const Color(0xFFFFF3E0)
+                        : const Color(0xFFE8F5E9),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'Terlampir',
+                  child: Text(
+                    hasNewPhoto ? 'Siap Diunggah' : 'Terlampir',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF2E7D32),
+                      color: hasNewPhoto
+                          ? const Color(0xFFE65100)
+                          : const Color(0xFF2E7D32),
                     ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 12),
-          if (previewUrl.isNotEmpty) ...[
+          if (hasNewPhoto) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.file(
+                _selectedRepairImage!,
+                height: 185,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton.icon(
+                  onPressed: _isSaving
+                      ? null
+                      : () => setState(() => _selectedRepairImage = null),
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                  label: const Text('Batal'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _isSaving ? null : _showImageSourceSheet,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Ganti Foto'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primaryTeal,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ],
+            ),
+          ] else if (hasExistingPhoto) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: Image.network(
-                previewUrl,
-                height: 150,
+                _existingRepairImageUrl,
+                height: 185,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    _buildPhotoPlaceholder('URL foto bukti belum valid'),
+                errorBuilder: (_, _, _) =>
+                    _buildPhotoPlaceholder('Gagal memuat foto bukti perbaikan'),
               ),
             ),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: _repairUrlController,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Tempel URL foto bukti perbaikan (opsional)...',
-              hintStyle: const TextStyle(fontSize: 12.5),
-              prefixIcon: const Icon(Icons.link_rounded, size: 20),
-              filled: true,
-              fillColor: AppColors.background,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _isSaving ? null : _showImageSourceSheet,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('Ganti Foto'),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primaryTeal,
+                  visualDensity: VisualDensity.compact,
+                ),
               ),
             ),
-          ),
+          ] else
+            InkWell(
+              onTap: _isSaving ? null : _showImageSourceSheet,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                height: 150,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.primaryTeal.withValues(alpha: 0.35),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE3F2F0),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.add_a_photo_rounded,
+                        size: 26,
+                        color: AppColors.primaryTeal,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Ambil Foto atau Pilih Galeri',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Foto bukti akan otomatis tersimpan di Cloudinary',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textGrey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

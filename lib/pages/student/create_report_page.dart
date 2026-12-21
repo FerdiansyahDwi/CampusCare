@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../../services/cloudinary_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -20,6 +21,7 @@ class CreateReportPage extends StatefulWidget {
 }
 
 class _CreateReportPageState extends State<CreateReportPage> {
+  final _cloudinaryService = CloudinaryService();
   final _reportService = ReportService();
   final _userService = UserService();
   final _titleController = TextEditingController();
@@ -144,8 +146,11 @@ class _CreateReportPageState extends State<CreateReportPage> {
 
       final profile = await _userService.getUserProfile(user.uid);
 
-      // Saat ini menyimpan path lokal / placeholder sampai Firebase Storage diaktifkan
-      final imageUrl = _selectedImage?.path ?? '';
+      // Upload foto ke Cloudinary agar menghasilkan URL https://
+      String imageUrl = '';
+      if (_selectedImage != null) {
+        imageUrl = await _cloudinaryService.uploadImage(_selectedImage!);
+      }
 
       final report = ReportModel(
         id: '',

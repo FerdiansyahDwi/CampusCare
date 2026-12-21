@@ -1,11 +1,24 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'core/app_colors.dart';
+import 'models/user_model.dart';
+import 'pages/admin/admin_main_page.dart';
+import 'pages/auth/login_page.dart';
+import 'pages/auth/profile_page.dart';
+import 'pages/student/student_dashboard_page.dart';
+import 'services/user_service.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const CampusCareApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class CampusCareApp extends StatelessWidget {
+  const CampusCareApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -13,30 +26,75 @@ class MyApp extends StatelessWidget {
       title: 'CampusCare',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        scaffoldBackgroundColor: AppColors.background,
+        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
         useMaterial3: true,
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          },
+        ),
       ),
-      home: const HomePlaceholderPage(),
+      home: const AuthWrapper(),
     );
   }
 }
 
-class HomePlaceholderPage extends StatelessWidget {
-  const HomePlaceholderPage({super.key});
+class AuthWrapper extends StatelessWidget {
+  const AuthWrapper({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('CampusCare - Base Setup'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-      ),
-      body: const Center(
-        child: Text(
-          'Kerangka Project Siap Dikembangkan!',
-          style: TextStyle(fontSize: 16),
-        ),
-      ),
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            backgroundColor: AppColors.background,
+            body: Center(
+              child: CircularProgressIndicator(color: AppColors.primaryTeal),
+            ),
+          );
+        }
+
+        final user = snapshot.data;
+        if (user == null) {
+          return const LoginPage();
+        }
+
+        // Cek langsung email resmi Admin sebelum mengecek profil mahasiswa di Firestore
+        if (user.email?.toLowerCase() == 'admin@campuscare.ac.id') {
+          return const AdminMainPage();
+        }
+
+        return FutureBuilder<UserModel?>(
+          future: UserService().getUserProfile(user.uid),
+          builder: (context, profileSnap) {
+            if (profileSnap.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                backgroundColor: AppColors.background,
+                body: Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.primaryTeal,
+                  ),
+                ),
+              );
+            }
+
+            final profile = profileSnap.data;
+            if (profile != null && profile.role.toLowerCase() == 'admin') {
+              return const AdminMainPage();
+            }
+
+            if (profile == null || profile.nim.isEmpty) {
+              return const CompleteProfilePage();
+            }
+
+            return const StudentDashboardPage();
+          },
+        );
+      },
     );
   }
 }

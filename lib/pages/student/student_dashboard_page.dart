@@ -15,6 +15,7 @@ import 'notifications_page.dart';
 import 'report_detail.dart';
 import 'scan_qr_page.dart';
 import 'student_history_page.dart';
+import 'student_profile_page.dart';
 
 class StudentDashboardPage extends StatefulWidget {
   const StudentDashboardPage({super.key});
@@ -80,6 +81,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
             'category': r.category,
             'date': _formatDate(r.createdAt),
             'status': r.status,
+            'imageUrl': r.imageUrl,
           };
         }).toList();
 
@@ -130,7 +132,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
       _buildHomeBody(),
       const StudentHistoryPage(),
       const CampusInfoPage(),
-      const Center(child: Text('Halaman Profil')),
+      const StudentProfilePage(),
     ];
 
     return Scaffold(

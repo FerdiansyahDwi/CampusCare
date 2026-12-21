@@ -54,6 +54,7 @@ class RecentReportsSection extends StatelessWidget {
               final report = reports[index];
               final status = report['status'] ?? 'Pending';
               final badgeColor = _getStatusColor(status);
+              final imageUrl = (report['imageUrl'] ?? '').toString();
 
               return GestureDetector(
                 onTap: () => onReportTap(index),
@@ -72,17 +73,33 @@ class RecentReportsSection extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: AppColors.lightTeal,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.image_outlined,
-                          color: AppColors.primaryTeal,
-                        ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: imageUrl.isNotEmpty
+                            ? Image.network(
+                                imageUrl,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 56,
+                                  height: 56,
+                                  color: AppColors.lightTeal,
+                                  child: const Icon(
+                                    Icons.image_outlined,
+                                    color: AppColors.primaryTeal,
+                                  ),
+                                ),
+                              )
+                            : Container(
+                                width: 56,
+                                height: 56,
+                                color: AppColors.lightTeal,
+                                child: const Icon(
+                                  Icons.image_outlined,
+                                  color: AppColors.primaryTeal,
+                                ),
+                              ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(

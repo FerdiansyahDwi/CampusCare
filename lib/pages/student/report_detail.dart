@@ -134,15 +134,18 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
     final bool isPending = report.status == 'Pending';
 
     Color statusColor;
-    switch (report.status) {
-      case 'Diproses':
-        statusColor = Colors.orange;
+    switch (report.status.trim().toLowerCase()) {
+      case 'diproses':
+        statusColor = Colors.blue.shade700;
         break;
-      case 'Selesai':
+      case 'selesai':
         statusColor = Colors.green;
         break;
+      case 'ditolak':
+        statusColor = Colors.red;
+        break;
       default:
-        statusColor = Colors.amber.shade700;
+        statusColor = Colors.amber.shade700; // Pending
     }
 
     return Scaffold(

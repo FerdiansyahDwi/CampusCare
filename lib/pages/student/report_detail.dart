@@ -6,8 +6,13 @@ import '../../services/report_service.dart';
 
 class ReportDetailPage extends StatefulWidget {
   final ReportModel report;
+  final bool isReadOnly;
 
-  const ReportDetailPage({super.key, required this.report});
+  const ReportDetailPage({
+    super.key, 
+    required this.report,
+    this.isReadOnly = false,
+  });
 
   @override
   State<ReportDetailPage> createState() => _ReportDetailPageState();
@@ -319,8 +324,35 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
 
             const SizedBox(height: 24),
 
-            // 4. Tombol Aksi Mahasiswa (Hanya aktif jika status masih 'Pending')
-            if (isPending) ...[
+            // 4. Tombol Aksi Mahasiswa (Disembunyikan jika dibuka dari Riwayat)
+            if (widget.isReadOnly) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_outlined,
+                      color: AppColors.textGrey,
+                      size: 20,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Mode riwayat (hanya lihat). Edit atau hapus laporan Pending hanya melalui halaman Home.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textGrey,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (isPending) ...[
               Row(
                 children: [
                   Expanded(

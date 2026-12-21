@@ -223,7 +223,10 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => ReportDetailPage(report: report),
+            builder: (context) => ReportDetailPage(
+              report: report,
+              isReadOnly: true,
+            ),
           ),
         );
       },

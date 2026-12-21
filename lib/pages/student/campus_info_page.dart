@@ -1,11 +1,31 @@
 import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
+import '../../services/info_service.dart';
 
 class CampusInfoPage extends StatelessWidget {
   const CampusInfoPage({super.key});
 
+  String _formatDateTime(DateTime date) {
+    const days = [
+      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+    ];
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+    ];
+    final dayName = days[date.weekday - 1];
+    final d = date.day.toString().padLeft(2, '0');
+    final m = months[date.month - 1];
+    final y = date.year;
+    final hh = date.hour.toString().padLeft(2, '0');
+    final mm = date.minute.toString().padLeft(2, '0');
+    return '$dayName, $d $m $y • $hh.$mm WIB';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final infoService = InfoService();
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,40 +76,97 @@ class CampusInfoPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.amber.shade300),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.campaign_outlined, color: Colors.amber, size: 24),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Perbaikan AC Lab Komputer 2',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13.5,
-                                color: AppColors.textDark,
-                              ),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Sedang dilakukan penggantian unit outdoor AC hingga 16 Des 2026. Mohon tidak membuat laporan ganda untuk ruangan ini.',
-                              style: TextStyle(fontSize: 12, color: AppColors.textGrey),
-                            ),
-                          ],
+                StreamBuilder<List<CampusInfoModel>>(
+                  stream: infoService.streamInfos(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(16),
+                          child: CircularProgressIndicator(
+                            color: AppColors.primaryTeal,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      );
+                    }
+
+                    final infos = snapshot.data ?? [];
+                    if (infos.isEmpty) {
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardWhite,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Text(
+                          'Belum ada pengumuman atau info perawatan terbaru.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textGrey,
+                          ),
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      children: infos.map((info) {
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.shade50,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.amber.shade300),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.campaign_outlined,
+                                color: Colors.amber,
+                                size: 24,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      info.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                        color: AppColors.textDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      info.content,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textGrey,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '${info.author} • ${_formatDateTime(info.createdAt)}',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.amber.shade900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
                 ),
                 const SizedBox(height: 22),
                 const Text(

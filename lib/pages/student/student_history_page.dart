@@ -1,4 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
 import 'report_detail.dart';
@@ -57,8 +60,18 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
@@ -322,15 +335,18 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF6F8F8),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFFF6F8F8),
+        body: Column(
           children: [
-            // Header
+            // Header fullscreen sampai status bar
             Container(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               decoration: const BoxDecoration(
                 color: Color(0xFF134E4A),
                 borderRadius: BorderRadius.vertical(
@@ -344,65 +360,70 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                   ),
                 ],
               ),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'STMIK PPKIA Campus',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFFD1E7E4),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'STMIK PPKIA Campus',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFD1E7E4),
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 5),
-                            Text(
-                              'Riwayat Laporan',
-                              style: TextStyle(
-                                fontSize: 23,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                              SizedBox(height: 5),
+                              Text(
+                                'Riwayat Laporan',
+                                style: TextStyle(
+                                  fontSize: 23,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () {},
-                        icon: const Icon(
-                          Icons.notifications_none_rounded,
-                          color: Colors.white,
+                        IconButton(
+                          onPressed: () {},
+                          icon: const Icon(
+                            Icons.notifications_none_rounded,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: Color(0xFFD1E7E4),
-                        child: Icon(Icons.person, color: Color(0xFF134E4A)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'Cari ruangan, kerusakan, atau pelapor...',
-                      hintStyle: const TextStyle(fontSize: 12),
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        borderSide: BorderSide.none,
+                        const CircleAvatar(
+                          radius: 18,
+                          backgroundColor: Color(0xFFD1E7E4),
+                          child: Icon(Icons.person, color: Color(0xFF134E4A)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        hintText: 'Cari ruangan atau kerusakan...',
+                        hintStyle: const TextStyle(fontSize: 12),
+                        prefixIcon: const Icon(Icons.search),
+                        filled: true,
+                        fillColor: Colors.white,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
@@ -432,8 +453,13 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                     );
                   }
 
+                  final currentUid =
+                      FirebaseAuth.instance.currentUser?.uid ?? '';
                   final allReports = snapshot.data ?? [];
-                  final filteredReports = _filterReports(allReports);
+                  final myReports = allReports
+                      .where((report) => report.userId == currentUid)
+                      .toList();
+                  final filteredReports = _filterReports(myReports);
 
                   return SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
@@ -446,21 +472,21 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                           children: [
                             _buildSummaryCard(
                               'Pending',
-                              _countStatus(allReports, 'Pending'),
+                              _countStatus(myReports, 'Pending'),
                               const Color(0xFFFFEBD9),
                               const Color(0xFF904D00),
                             ),
                             const SizedBox(width: 8),
                             _buildSummaryCard(
                               'Diproses',
-                              _countStatus(allReports, 'Diproses'),
+                              _countStatus(myReports, 'Diproses'),
                               const Color(0xFFE2E8FF),
                               const Color(0xFF0053DB),
                             ),
                             const SizedBox(width: 8),
                             _buildSummaryCard(
                               'Selesai',
-                              _countStatus(allReports, 'Selesai'),
+                              _countStatus(myReports, 'Selesai'),
                               const Color(0xFFDDF8DF),
                               const Color(0xFF006E2D),
                             ),
@@ -516,7 +542,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
-                              'Semua Laporan Pengguna',
+                              'Riwayat Laporan Saya',
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,

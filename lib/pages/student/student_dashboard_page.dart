@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
@@ -13,6 +14,7 @@ import 'create_report_page.dart';
 import 'notifications_page.dart';
 import 'report_detail.dart';
 import 'scan_qr_page.dart';
+import 'student_history_page.dart';
 
 class StudentDashboardPage extends StatefulWidget {
   const StudentDashboardPage({super.key});
@@ -126,7 +128,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   Widget build(BuildContext context) {
     final List<Widget> pages = [
       _buildHomeBody(),
-      const Center(child: Text('Halaman Riwayat')),
+      const StudentHistoryPage(),
       const CampusInfoPage(),
       const Center(child: Text('Halaman Profil')),
     ];
@@ -136,7 +138,11 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
       body: pages[_selectedIndex],
       bottomNavigationBar: StudentBottomNav(
         selectedIndex: _selectedIndex,
-        onItemSelected: (index) => setState(() => _selectedIndex = index),
+        onItemSelected: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
         onScanTap: _openQrScanner,
       ),
     );

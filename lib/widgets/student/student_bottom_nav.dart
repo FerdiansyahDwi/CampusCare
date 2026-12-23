@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../../core/app_colors.dart';
+import 'package:flutter/services.dart';
+
+import '../floating_notch_nav_bar.dart';
 
 class StudentBottomNav extends StatelessWidget {
   final int selectedIndex;
@@ -15,76 +19,155 @@ class StudentBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, -2),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: FloatingNotchNavBar(
+            selectedIndex: selectedIndex,
+            onItemSelected: onItemSelected,
+            barHeight: 58,
+            buttonSize: 36,
+            notchGap: 3.5,
+            cornerRadius: 18,
+            shoulderRadius: 6.5,
+            stitchInset: 3.5,
+            innerHorizontalPadding: 16,
+            margin: const EdgeInsets.fromLTRB(12, 0, 0, 12),
+            items: const [
+              FloatingNotchItem(
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: 'Home',
+              ),
+              FloatingNotchItem(
+                icon: Icons.assignment_outlined,
+                activeIcon: Icons.assignment_rounded,
+                label: 'Riwayat',
+              ),
+              FloatingNotchItem(
+                icon: Icons.campaign_outlined,
+                activeIcon: Icons.campaign_rounded,
+                label: 'Info',
+              ),
+              FloatingNotchItem(
+                icon: Icons.person_outline_rounded,
+                activeIcon: Icons.person_rounded,
+                label: 'Profil',
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(Icons.home_rounded, 'Home', 0),
-          _navItem(Icons.assignment_outlined, 'Riwayat', 1),
-          GestureDetector(
-            onTap: onScanTap,
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: AppColors.primaryTeal,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.qr_code_scanner,
-                color: Colors.white,
-                size: 26,
-              ),
+        ),
+        const SizedBox(width: 8),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12, bottom: 12),
+            child: SizedBox(
+              height: 58,
+              child: Center(child: _ScanQrButton(onTap: onScanTap)),
             ),
           ),
-          _navItem(Icons.info_outline_rounded, 'Info', 2),
-          _navItem(Icons.person_outline_rounded, 'Profil', 3),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ScanQrButton extends StatefulWidget {
+  final VoidCallback onTap;
+
+  const _ScanQrButton({required this.onTap});
+
+  @override
+  State<_ScanQrButton> createState() => _ScanQrButtonState();
+}
+
+class _ScanQrButtonState extends State<_ScanQrButton> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapUp: (_) {
+        setState(() => _isPressed = false);
+        HapticFeedback.lightImpact();
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _isPressed = false),
+      child: AnimatedScale(
+        scale: _isPressed ? 0.90 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: Container(
+          width: 50,
+          height: 50,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1E847B), Color(0xFF0E4A45)],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x420B3632),
+                blurRadius: 8,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              CustomPaint(
+                size: const Size(50, 50),
+                painter: _QrDashedRingPainter(
+                  color: Colors.white.withValues(alpha: 0.45),
+                ),
+              ),
+              const Icon(
+                Icons.qr_code_scanner_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
 
-  Widget _navItem(IconData icon, String label, int index) {
-    final isSelected = selectedIndex == index;
-    return GestureDetector(
-      onTap: () => onItemSelected(index),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryTeal : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              color: isSelected ? Colors.white : AppColors.textGrey,
-              size: 20,
-            ),
-            if (isSelected) ...[
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+class _QrDashedRingPainter extends CustomPainter {
+  final Color color;
+
+  _QrDashedRingPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addOval((Offset.zero & size).deflate(4.0));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.round;
+
+    const dashLength = 4.0;
+    const gapLength = 3.2;
+    for (final metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dashLength, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance += dashLength + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _QrDashedRingPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }

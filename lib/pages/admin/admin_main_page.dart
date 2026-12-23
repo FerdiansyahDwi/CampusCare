@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../widgets/floating_notch_nav_bar.dart';
+import '../../widgets/smooth_tab_view.dart';
 import '../room_qr_management_page.dart';
 import 'admin_dashboard_page.dart';
 import 'admin_profile_page.dart';
@@ -14,86 +16,54 @@ class AdminMainPage extends StatefulWidget {
 
 class _AdminMainPageState extends State<AdminMainPage> {
   int _currentIndex = 0;
+  late final List<Widget> _pages;
 
   @override
-  Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      AdminDashboardPage(onProfileTap: () => setState(() => _currentIndex = 2)),
+  void initState() {
+    super.initState();
+    _pages = [
+      AdminDashboardPage(onProfileTap: () => _selectTab(2)),
       const RoomQrManagementPage(),
       const AdminProfilePage(),
     ];
+  }
 
+  void _selectTab(int index) {
+    if (index != _currentIndex) {
+      setState(() => _currentIndex = index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.02, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey<int>(_currentIndex),
-          child: pages[_currentIndex],
-        ),
+      extendBody: true,
+      backgroundColor: AppColors.background,
+      body: SmoothTabView(
+        currentIndex: _currentIndex,
+        backgroundColor: AppColors.background,
+        children: _pages,
       ),
-      bottomNavigationBar: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          indicatorColor: AppColors.primaryTeal,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return const TextStyle(
-                color: AppColors.primaryTeal,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              );
-            }
-            return const TextStyle(
-              color: AppColors.textGrey,
-              fontWeight: FontWeight.w500,
-              fontSize: 12,
-            );
-          }),
-        ),
-        child: NavigationBar(
-          height: 68,
-          backgroundColor: AppColors.cardWhite,
-          selectedIndex: _currentIndex,
-          animationDuration: const Duration(milliseconds: 350),
-          onDestinationSelected: (index) {
-            if (index != _currentIndex) {
-              setState(() => _currentIndex = index);
-            }
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined, color: AppColors.textGrey),
-              selectedIcon: Icon(Icons.dashboard_rounded, color: Colors.white),
-              label: 'Dashboard',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.qr_code_2_outlined, color: AppColors.textGrey),
-              selectedIcon: Icon(Icons.qr_code_2_rounded, color: Colors.white),
-              label: 'Kelola Ruangan',
-            ),
-            NavigationDestination(
-              icon: Icon(
-                Icons.person_outline_rounded,
-                color: AppColors.textGrey,
-              ),
-              selectedIcon: Icon(Icons.person_rounded, color: Colors.white),
-              label: 'Profil',
-            ),
-          ],
-        ),
+      bottomNavigationBar: FloatingNotchNavBar(
+        selectedIndex: _currentIndex,
+        onItemSelected: _selectTab,
+        items: const [
+          FloatingNotchItem(
+            icon: Icons.dashboard_outlined,
+            activeIcon: Icons.dashboard_rounded,
+            label: 'Dashboard',
+          ),
+          FloatingNotchItem(
+            icon: Icons.qr_code_2_outlined,
+            activeIcon: Icons.qr_code_2_rounded,
+            label: 'Ruangan',
+          ),
+          FloatingNotchItem(
+            icon: Icons.person_outline_rounded,
+            activeIcon: Icons.person_rounded,
+            label: 'Profil',
+          ),
+        ],
       ),
     );
   }

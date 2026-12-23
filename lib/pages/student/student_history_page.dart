@@ -17,6 +17,14 @@ class StudentHistoryPage extends StatefulWidget {
 }
 
 class _StudentHistoryPageState extends State<StudentHistoryPage> {
+  late final Stream<List<ReportModel>> _reportsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _reportsStream = _reportService.streamAllReports();
+  }
+
   final TextEditingController _searchController = TextEditingController();
   final ReportService _reportService = ReportService();
 
@@ -256,6 +264,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                       report.imageUrl,
                       width: 64,
                       height: 64,
+                      cacheWidth: 180,
+                      gaplessPlayback: true,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) =>
                           _buildCategoryIconBox(report.category),
@@ -453,7 +463,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
             // Main content (real-time Firestore)
             Expanded(
               child: StreamBuilder<List<ReportModel>>(
-                stream: _reportService.streamAllReports(),
+                stream: _reportsStream,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(
@@ -486,7 +496,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
 
                   return SingleChildScrollView(
                     physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

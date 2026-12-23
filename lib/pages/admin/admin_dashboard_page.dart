@@ -18,6 +18,14 @@ class AdminDashboardPage extends StatefulWidget {
 }
 
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
+  late final Stream<List<ReportModel>> _reportsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _reportsStream = _reportService.streamAllReports();
+  }
+
   final ReportService _reportService = ReportService();
   String _selectedFilter = 'Semua';
 
@@ -52,7 +60,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: StreamBuilder<List<ReportModel>>(
-        stream: _reportService.streamAllReports(),
+        stream: _reportsStream,
         builder: (context, snapshot) {
           final allReports = snapshot.data ?? [];
 
@@ -88,7 +96,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       )
                     : ListView(
                         physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
                         children: [
                           _buildFilterTabs(),
                           const SizedBox(height: 18),
@@ -120,12 +128,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           if (filteredReports.isEmpty)
                             _buildEmptyState()
                           else
-                            ...List.generate(filteredReports.length, (index) {
-                              return _buildAnimatedReportCard(
-                                filteredReports[index],
-                                index,
-                              );
-                            }),
+                            ...filteredReports.map(_buildReportCard),
                         ],
                       ),
               ),
@@ -465,6 +468,8 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                           width: 58,
                           height: 58,
                           fit: BoxFit.cover,
+                          cacheWidth: 160,
+                          gaplessPlayback: true,
                           errorBuilder: (context, error, stackTrace) =>
                               _buildThumbPlaceholder(),
                         )

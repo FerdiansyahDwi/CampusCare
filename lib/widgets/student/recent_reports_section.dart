@@ -80,6 +80,8 @@ class RecentReportsSection extends StatelessWidget {
                                 imageUrl,
                                 width: 56,
                                 height: 56,
+                                cacheWidth: 180,
+                                gaplessPlayback: true,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) => Container(
                                   width: 56,

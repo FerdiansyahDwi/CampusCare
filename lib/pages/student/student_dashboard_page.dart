@@ -1,10 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/smooth_tab_view.dart';
 import '../../widgets/student/dashboard_header.dart';
 import '../../widgets/student/facility_category_grid.dart';
 import '../../widgets/student/recent_reports_section.dart';
@@ -26,8 +26,29 @@ class StudentDashboardPage extends StatefulWidget {
 
 class _StudentDashboardPageState extends State<StudentDashboardPage> {
   final _reportService = ReportService();
-  final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  late final String _uid;
+  late final Stream<List<ReportModel>> _reportsStream;
+  late final List<Widget> _pages;
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    _reportsStream = _reportService.streamUserReports(_uid);
+    _pages = [
+      _buildHomeBody(),
+      StudentHistoryPage(onProfileTap: () => _selectTab(3)),
+      const CampusInfoPage(),
+      const StudentProfilePage(),
+    ];
+  }
+
+  void _selectTab(int index) {
+    if (index != _selectedIndex) {
+      setState(() => _selectedIndex = index);
+    }
+  }
 
   Future<void> _openQrScanner() async {
     final result = await Navigator.push(
@@ -70,7 +91,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   Widget _buildHomeBody() {
     return StreamBuilder<List<ReportModel>>(
-      stream: _reportService.streamUserReports(_uid),
+      stream: _reportsStream,
       builder: (context, snapshot) {
         final reports = snapshot.data ?? [];
 
@@ -86,13 +107,14 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
         }).toList();
 
         return SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DashboardHeader(
                 onScanTap: _openQrScanner,
                 onNotificationTap: _openNotifications,
-                onProfileTap: () => setState(() => _selectedIndex = 3),
+                onProfileTap: () => _selectTab(3),
               ),
               const SizedBox(height: 20),
               const FacilityCategoryGrid(),
@@ -119,7 +141,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                     );
                   },
                 ),
-              const SizedBox(height: 30),
+              // Jarak aman agar laporan terbawah tidak tertutup floating navbar
+              const SizedBox(height: 112),
             ],
           ),
         );
@@ -129,25 +152,17 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> pages = [
-      _buildHomeBody(),
-      StudentHistoryPage(
-        onProfileTap: () => setState(() => _selectedIndex = 3),
-      ),
-      const CampusInfoPage(),
-      const StudentProfilePage(),
-    ];
-
     return Scaffold(
+      extendBody: true,
       backgroundColor: AppColors.background,
-      body: pages[_selectedIndex],
+      body: SmoothTabView(
+        currentIndex: _selectedIndex,
+        backgroundColor: AppColors.background,
+        children: _pages,
+      ),
       bottomNavigationBar: StudentBottomNav(
         selectedIndex: _selectedIndex,
-        onItemSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
+        onItemSelected: _selectTab,
         onScanTap: _openQrScanner,
       ),
     );

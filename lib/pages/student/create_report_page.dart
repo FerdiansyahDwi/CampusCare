@@ -1,13 +1,12 @@
 import 'dart:io';
 
-import '../../services/cloudinary_service.dart';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
+import '../../services/cloudinary_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/report_service.dart';
 import '../../services/room_service.dart';
@@ -28,9 +27,10 @@ class _CreateReportPageState extends State<CreateReportPage> {
   final _reportService = ReportService();
   final _userService = UserService();
   final _titleController = TextEditingController();
+  final _customCategoryController = TextEditingController();
   final _picker = ImagePicker();
 
-  final List _categories = const [
+  final _categories = const [
     {'label': 'AC', 'icon': Icons.ac_unit_rounded},
     {'label': 'Kursi', 'icon': Icons.chair_outlined},
     {'label': 'Lampu', 'icon': Icons.lightbulb_outline_rounded},
@@ -45,6 +45,7 @@ class _CreateReportPageState extends State<CreateReportPage> {
   @override
   void dispose() {
     _titleController.dispose();
+    _customCategoryController.dispose();
     super.dispose();
   }
 
@@ -133,6 +134,17 @@ class _CreateReportPageState extends State<CreateReportPage> {
   }
 
   Future<void> _submitReport() async {
+    final customFacility = _customCategoryController.text.trim();
+    if (_selectedCategory == 'Lainnya' && customFacility.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Mohon isi nama fasilitas yang ingin dilaporkan.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -140,6 +152,10 @@ class _CreateReportPageState extends State<CreateReportPage> {
       );
       return;
     }
+
+    final finalCategory = _selectedCategory == 'Lainnya'
+        ? 'Lainnya - $customFacility'
+        : _selectedCategory;
 
     setState(() => _isSubmitting = true);
     try {
@@ -161,7 +177,7 @@ class _CreateReportPageState extends State<CreateReportPage> {
         nim: profile?.nim ?? '',
         roomCode: widget.room.code,
         roomName: widget.room.roomName,
-        category: _selectedCategory,
+        category: finalCategory,
         title: title,
         status: 'Pending',
         imageUrl: imageUrl,
@@ -315,49 +331,88 @@ class _CreateReportPageState extends State<CreateReportPage> {
               ),
             ),
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _categories.map((cat) {
-                  final String label = cat['label'] as String;
-                  final IconData icon = cat['icon'] as IconData;
-                  final bool isSelected = _selectedCategory == label;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: isSelected,
-                      showCheckmark: false,
-                      avatar: Icon(
-                        icon,
-                        size: 16,
-                        color: isSelected
-                            ? Colors.white
-                            : AppColors.primaryTeal,
-                      ),
-                      label: Text(label),
-                      labelStyle: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: isSelected ? Colors.white : AppColors.textDark,
-                      ),
-                      selectedColor: AppColors.primaryTeal,
-                      backgroundColor: AppColors.cardWhite,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: isSelected
-                              ? AppColors.primaryTeal
-                              : Colors.black12,
-                        ),
-                      ),
-                      onSelected: (_) {
-                        setState(() => _selectedCategory = label);
-                      },
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _categories.map((cat) {
+                final String label = cat['label'] as String;
+                final IconData icon = cat['icon'] as IconData;
+                final bool isSelected = _selectedCategory == label;
+                return ChoiceChip(
+                  selected: isSelected,
+                  showCheckmark: false,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  avatar: Icon(
+                    icon,
+                    size: 16,
+                    color: isSelected ? Colors.white : AppColors.primaryTeal,
+                  ),
+                  label: Text(label),
+                  labelStyle: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? Colors.white : AppColors.textDark,
+                  ),
+                  selectedColor: AppColors.primaryTeal,
+                  backgroundColor: AppColors.cardWhite,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isSelected
+                          ? AppColors.primaryTeal
+                          : Colors.black12,
                     ),
-                  );
-                }).toList(),
-              ),
+                  ),
+                  onSelected: (_) {
+                    setState(() => _selectedCategory = label);
+                  },
+                );
+              }).toList(),
             ),
+            if (_selectedCategory == 'Lainnya') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _customCategoryController,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  hintText:
+                      'Tulis nama fasilitas (contoh: Pintu, Tembok, Wastafel)',
+                  hintStyle: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.black38,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.edit_outlined,
+                    size: 18,
+                    color: AppColors.primaryTeal,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.cardWhite,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Colors.black12),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: AppColors.primaryTeal.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(
+                      color: AppColors.primaryTeal,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
 
             // 3. Foto Bukti Kerusakan (Kamera / Galeri)

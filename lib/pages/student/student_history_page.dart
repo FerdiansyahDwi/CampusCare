@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/student/dashboard_header.dart';
 import 'notifications_page.dart';
 import 'report_detail.dart';
 import 'student_profile_page.dart';
-import '../../widgets/campus_pattern_background.dart';
 
 class StudentHistoryPage extends StatefulWidget {
   final VoidCallback? onProfileTap;
@@ -18,20 +19,19 @@ class StudentHistoryPage extends StatefulWidget {
 }
 
 class _StudentHistoryPageState extends State<StudentHistoryPage> {
+  final TextEditingController _searchController = TextEditingController();
+  final ReportService _reportService = ReportService();
   late final Stream<List<ReportModel>> _reportsStream;
+
+  String _selectedStatus = 'Semua';
+
+  final List<String> _filters = ['Semua', 'Pending', 'Diproses', 'Selesai'];
 
   @override
   void initState() {
     super.initState();
     _reportsStream = _reportService.streamAllReports();
   }
-
-  final TextEditingController _searchController = TextEditingController();
-  final ReportService _reportService = ReportService();
-
-  String _selectedStatus = 'Semua';
-
-  final List<String> _filters = ['Semua', 'Pending', 'Diproses', 'Selesai'];
 
   @override
   void dispose() {
@@ -125,6 +125,9 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
 
   IconData _categoryIcon(String category) {
     final lower = category.toLowerCase();
+    if (lower.startsWith('lainnya')) {
+      return Icons.build_rounded;
+    }
     if (lower.contains('ac') || lower.contains('pendingin')) {
       return Icons.ac_unit_rounded;
     }
@@ -393,8 +396,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                               ],
                             ),
                           ),
-                          IconButton(
-                            onPressed: () {
+                          DashboardActionButtons(
+                            onNotificationTap: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -402,13 +405,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                                 ),
                               );
                             },
-                            icon: const Icon(
-                              Icons.notifications_none_rounded,
-                              color: Colors.white,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap:
+                            onProfileTap:
                                 widget.onProfileTap ??
                                 () {
                                   Navigator.push(
@@ -419,14 +416,6 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                                     ),
                                   );
                                 },
-                            child: const CircleAvatar(
-                              radius: 18,
-                              backgroundColor: Color(0xFFD1E7E4),
-                              child: Icon(
-                                Icons.person,
-                                color: Color(0xFF134E4A),
-                              ),
-                            ),
                           ),
                         ],
                       ),

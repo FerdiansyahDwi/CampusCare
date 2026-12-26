@@ -2,6 +2,66 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
 
+/// Ikon lonceng notifikasi & profil yang dipakai seragam di Home & Riwayat.
+class DashboardActionButtons extends StatelessWidget {
+  final VoidCallback onNotificationTap;
+  final VoidCallback? onProfileTap;
+
+  const DashboardActionButtons({
+    super.key,
+    required this.onNotificationTap,
+    this.onProfileTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: onNotificationTap,
+          child: Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.notifications_none,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: Colors.amber,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        GestureDetector(
+          onTap: onProfileTap,
+          child: const CircleAvatar(
+            radius: 19,
+            backgroundColor: Colors.white,
+            child: Icon(Icons.person, color: AppColors.primaryTeal),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class DashboardTopBar extends StatelessWidget {
   final VoidCallback onNotificationTap;
   final VoidCallback? onProfileTap;
@@ -57,49 +117,9 @@ class DashboardTopBar extends StatelessWidget {
                 ),
               ],
             ),
-            Row(
-              children: [
-                GestureDetector(
-                  onTap: onNotificationTap,
-                  child: Stack(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.notifications_none,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                      Positioned(
-                        right: 8,
-                        top: 8,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: Colors.amber,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: onProfileTap,
-                  child: const CircleAvatar(
-                    radius: 19,
-                    backgroundColor: Colors.white,
-                    child: Icon(Icons.person, color: AppColors.primaryTeal),
-                  ),
-                ),
-              ],
+            DashboardActionButtons(
+              onNotificationTap: onNotificationTap,
+              onProfileTap: onProfileTap,
             ),
           ],
         ),

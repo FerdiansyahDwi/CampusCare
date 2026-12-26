@@ -14,6 +14,7 @@ import '../../widgets/student/facility_category_grid.dart';
 import '../../widgets/student/recent_reports_section.dart';
 import '../../widgets/student/student_bottom_nav.dart';
 import 'campus_info_page.dart';
+import 'category_reports_page.dart';
 import 'create_report_page.dart';
 import 'notifications_page.dart';
 import 'report_detail.dart';
@@ -36,6 +37,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   late final String _uid;
   late final Stream<List<ReportModel>> _reportsStream;
   late final List<Widget> _pages;
+  List<ReportModel> _latestReports = [];
   int _selectedIndex = 0;
 
   @override
@@ -94,6 +96,179 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const NotificationsPage()),
+    );
+  }
+
+  void _openCategoryReports({
+    required String key,
+    required String label,
+    required IconData icon,
+  }) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CategoryReportsPage(
+          categoryKey: key,
+          categoryLabel: label,
+          categoryIcon: icon,
+        ),
+      ),
+    );
+  }
+
+  List<String> _extractCustomCategories(List<ReportModel> reports) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final r in reports) {
+      final cat = r.category.trim();
+      if (cat.toLowerCase().startsWith('lainnya - ')) {
+        final custom = cat.substring('lainnya - '.length).trim();
+        final lower = custom.toLowerCase();
+        if (custom.isNotEmpty && seen.add(lower)) {
+          result.add(custom);
+        }
+      }
+    }
+    return result;
+  }
+
+  void _openAllCategoriesSheet() {
+    final allItems = [...kPrimaryFacilityCategories, kOtherFacilityCategory];
+    final customFacilities = _extractCustomCategories(_latestReports);
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Semua Kategori Fasilitas',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Pilih kategori untuk melihat seluruh laporan terkait.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textGrey),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: allItems.map((item) {
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _openCategoryReports(
+                        key: item.key,
+                        label: item.label,
+                        icon: item.icon,
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightTeal,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            item.icon,
+                            size: 18,
+                            color: AppColors.primaryTeal,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            item.label,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              if (customFacilities.isNotEmpty) ...[
+                const SizedBox(height: 18),
+                const Text(
+                  'Fasilitas Lainnya yang Pernah Dilaporkan',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textDark,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: customFacilities.map((name) {
+                    return ActionChip(
+                      avatar: const Icon(
+                        Icons.label_outline_rounded,
+                        size: 16,
+                        color: AppColors.primaryTeal,
+                      ),
+                      label: Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      backgroundColor: AppColors.background,
+                      side: BorderSide(
+                        color: AppColors.primaryTeal.withValues(alpha: 0.25),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(sheetCtx);
+                        _openCategoryReports(
+                          key: name,
+                          label: name,
+                          icon: Icons.label_outline_rounded,
+                        );
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -157,17 +332,23 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                         },
                       ),
                       const SizedBox(height: 20),
-                      // Sembunyikan grid kategori saat sedang mencari agar hasil langsung terlihat
                       ValueListenableBuilder<String>(
                         valueListenable: _searchQuery,
                         builder: (context, query, _) {
                           if (query.trim().isNotEmpty) {
                             return const SizedBox.shrink();
                           }
-                          return const Column(
+                          return Column(
                             children: [
-                              FacilityCategoryGrid(),
-                              SizedBox(height: 20),
+                              FacilityCategoryGrid(
+                                onCategoryTap: (item) => _openCategoryReports(
+                                  key: item.key,
+                                  label: item.label,
+                                  icon: item.icon,
+                                ),
+                                onMoreTap: _openAllCategoriesSheet,
+                              ),
+                              const SizedBox(height: 20),
                             ],
                           );
                         },
@@ -188,6 +369,8 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
                           }
 
                           final allReports = snapshot.data ?? [];
+                          _latestReports = allReports;
+
                           return ValueListenableBuilder<String>(
                             valueListenable: _searchQuery,
                             builder: (context, query, _) {

@@ -186,11 +186,12 @@ class _CreateReportPageState extends State<CreateReportPage> {
         createdAt: DateTime.now(),
       );
 
-      await _reportService.createReport(report);
+      final reportId = await _reportService.createReport(report);
 
       // Simpan notifikasi otomatis + pop-up sistem setelah laporan terkirim
       await NotificationService().addNotification(
         userId: user.uid,
+        reportId: reportId,
         title: 'Laporan Terkirim',
         message:
             'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',

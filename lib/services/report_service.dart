@@ -1,16 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/report_model.dart';
 
 class ReportService {
-  final CollectionReference _reportsRef =
-      FirebaseFirestore.instance.collection('reports');
+  final CollectionReference _reportsRef = FirebaseFirestore.instance.collection(
+    'reports',
+  );
 
   // 1. STREAM MAHASISWA: Ambil laporan milik user tertentu secara real-time
   Stream<List<ReportModel>> streamUserReports(String userId) {
-    return _reportsRef
-        .where('userId', isEqualTo: userId)
-        .snapshots()
-        .map((snapshot) {
+    return _reportsRef.where('userId', isEqualTo: userId).snapshots().map((
+      snapshot,
+    ) {
       final list = snapshot.docs
           .map((doc) => ReportModel.fromFirestore(doc))
           .toList();
@@ -25,21 +26,32 @@ class ReportService {
     return _reportsRef
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => ReportModel.fromFirestore(doc))
-            .toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => ReportModel.fromFirestore(doc))
+              .toList(),
+        );
   }
 
-  // 3. CREATE: Kirim laporan baru (dipakai temanmu setelah scan QR & foto)
-  Future<void> createReport(ReportModel report) async {
-    await _reportsRef.add(report.toMap());
+  // 3. CREATE: Kirim laporan baru dan kembalikan Document ID-nya
+  Future<String> createReport(ReportModel report) async {
+    final docRef = await _reportsRef.add(report.toMap());
+    return docRef.id;
+  }
+
+  // Ambil satu laporan berdasarkan ID (untuk navigasi dari notifikasi)
+  Future<ReportModel?> getReportById(String reportId) async {
+    final cleanId = reportId.trim();
+    if (cleanId.isEmpty) return null;
+
+    final doc = await _reportsRef.doc(cleanId).get();
+    if (!doc.exists || doc.data() == null) return null;
+    return ReportModel.fromFirestore(doc);
   }
 
   // 4. UPDATE MAHASISWA: Edit deskripsi keluhan (hanya saat status masih 'Pending')
   Future<void> updateReportDescription(String reportId, String newTitle) async {
-    await _reportsRef.doc(reportId).update({
-      'title': newTitle.trim(),
-    });
+    await _reportsRef.doc(reportId).update({'title': newTitle.trim()});
   }
 
   // 5. DELETE MAHASISWA: Batalkan/hapus laporan (hanya saat status masih 'Pending')

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'notification_service.dart';
+
 typedef ShowLocalNotifCallback = Future<void> Function({
   required int id,
   required String title,
@@ -31,9 +33,11 @@ class RealtimeNotificationWatcher {
   int _safeNotifId(String seed) => seed.hashCode & 0x7fffffff;
 
   /// Mulai memantau laporan baru masuk untuk perangkat Admin.
+  /// Parameter `onNotify` tetap opsional demi kompatibilitas pemanggil lama;
+  /// popup dikirim langsung lewat NotificationService agar payload ikut terbawa.
   void startAdminReportWatcher({
     required String adminUid,
-    required ShowLocalNotifCallback onNotify,
+    ShowLocalNotifCallback? onNotify,
   }) {
     if (_activeAdminUid == adminUid && _adminReportSub != null) return;
 
@@ -70,20 +74,28 @@ class RealtimeNotificationWatcher {
             ? roomName
             : (roomCode.isNotEmpty ? 'Ruang $roomCode' : 'Kampus');
 
-        onNotify(
-          id: _safeNotifId('admin_${doc.id}'),
-          title: 'Laporan Baru Masuk',
-          body: '$userName melaporkan "$title" di $roomLabel.',
+        final payload = NotificationService.buildPayload(
+          targetRole: 'admin',
+          reportId: doc.id,
+        );
+
+        unawaited(
+          NotificationService().showLocalPopup(
+            id: _safeNotifId('admin_${doc.id}'),
+            title: 'Laporan Baru Masuk',
+            body: '$userName melaporkan "$title" di $roomLabel.',
+            payload: payload.isNotEmpty ? payload : null,
+          ),
         );
       }
     }, onError: (_) {});
   }
 
   /// Mulai memantau balasan/perubahan status dari Admin untuk perangkat User.
-  /// Melewati 'report_sent' agar tidak dobel dengan notif kirim laporan lokal.
+  /// Melewati notif kirim laporan agar tidak dobel dengan notif lokal.
   void startStudentReplyWatcher({
     required String studentUid,
-    required ShowLocalNotifCallback onNotify,
+    ShowLocalNotifCallback? onNotify,
   }) {
     if (_activeStudentUid == studentUid && _studentNotifSub != null) return;
 
@@ -118,6 +130,7 @@ class RealtimeNotificationWatcher {
 
             // Cegah notif dobel saat user sendiri mengirim laporan
             if (type == 'report_sent' ||
+                type == 'create' ||
                 title.trim().toLowerCase() == 'laporan terkirim') {
               continue;
             }
@@ -128,10 +141,20 @@ class RealtimeNotificationWatcher {
                         'Status laporan diperbarui.')
                     .toString();
 
-            onNotify(
-              id: _safeNotifId('student_${doc.id}'),
-              title: title,
-              body: message,
+            final reportId = (data['reportId'] ?? '').toString().trim();
+            final payload = NotificationService.buildPayload(
+              targetRole: 'student',
+              reportId: reportId,
+              notifDocId: doc.id,
+            );
+
+            unawaited(
+              NotificationService().showLocalPopup(
+                id: _safeNotifId('student_${doc.id}'),
+                title: title,
+                body: message,
+                payload: payload.isNotEmpty ? payload : null,
+              ),
             );
           }
         }, onError: (_) {});

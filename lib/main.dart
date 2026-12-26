@@ -27,6 +27,8 @@ class CampusCareApp extends StatelessWidget {
     return MaterialApp(
       title: 'CampusCare',
       debugShowCheckedModeBanner: false,
+      navigatorKey: NotificationService.navigatorKey,
+      scaffoldMessengerKey: NotificationService.scaffoldMessengerKey,
       theme: ThemeData(
         scaffoldBackgroundColor: AppColors.background,
         colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primaryTeal),
@@ -67,6 +69,9 @@ class AuthWrapper extends StatelessWidget {
 
         // Cek langsung email resmi Admin sebelum mengecek profil mahasiswa di Firestore
         if (user.email?.toLowerCase() == 'admin@campuscare.ac.id') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            NotificationService().consumePendingNotification(isAdmin: true);
+          });
           return const AdminMainPage();
         }
 
@@ -86,6 +91,9 @@ class AuthWrapper extends StatelessWidget {
 
             final profile = profileSnap.data;
             if (profile != null && profile.role.toLowerCase() == 'admin') {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                NotificationService().consumePendingNotification(isAdmin: true);
+              });
               return const AdminMainPage();
             }
 
@@ -93,6 +101,9 @@ class AuthWrapper extends StatelessWidget {
               return const CompleteProfilePage();
             }
 
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              NotificationService().consumePendingNotification(isAdmin: false);
+            });
             return const StudentDashboardPage();
           },
         );

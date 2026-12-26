@@ -1,12 +1,38 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../services/report_service.dart';
 import '../../widgets/campus_pattern_background.dart';
+import 'report_detail.dart';
 
-class NotificationsPage extends StatelessWidget {
+class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
+
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<NotificationsPage> {
+  final ReportService _reportService = ReportService();
+  late final String _uid;
+  Stream<QuerySnapshot>? _notifStream;
+  String? _openingNotifId;
+
+  @override
+  void initState() {
+    super.initState();
+    _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (_uid.isNotEmpty) {
+      _notifStream = FirebaseFirestore.instance
+          .collection('notifications')
+          .where('userId', isEqualTo: _uid)
+          .snapshots();
+    }
+  }
 
   String _formatDateTime(DateTime date) {
     const days = [
@@ -55,6 +81,52 @@ class NotificationsPage extends StatelessWidget {
     } catch (_) {}
   }
 
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+
+  Future<void> _handleNotificationTap(
+    DocumentSnapshot doc,
+    Map<String, dynamic> data,
+  ) async {
+    if (_openingNotifId != null) return;
+
+    unawaited(_markAsRead(doc));
+
+    final reportId = (data['reportId'] ?? '').toString().trim();
+    if (reportId.isEmpty) {
+      _showSnack('Notifikasi lama ini belum tertaut ke detail laporan.');
+      return;
+    }
+
+    setState(() => _openingNotifId = doc.id);
+    try {
+      final report = await _reportService.getReportById(reportId);
+      if (!mounted) return;
+
+      if (report == null) {
+        _showSnack('Laporan sudah tidak tersedia atau telah dihapus.');
+        return;
+      }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ReportDetailPage(report: report)),
+      );
+    } catch (_) {
+      _showSnack('Gagal membuka detail laporan. Coba lagi.');
+    } finally {
+      if (mounted) {
+        setState(() => _openingNotifId = null);
+      }
+    }
+  }
+
   void _showPhotoPreview(BuildContext context, String imageUrl) {
     showDialog<void>(
       context: context,
@@ -97,8 +169,6 @@ class NotificationsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-
     return Scaffold(
       backgroundColor: AppColors.background,
       body: CampusPatternBackground(
@@ -135,7 +205,7 @@ class NotificationsPage extends StatelessWidget {
 
             // Daftar notifikasi
             Expanded(
-              child: uid.isEmpty
+              child: _uid.isEmpty || _notifStream == null
                   ? const Center(
                       child: Text(
                         'Silakan login untuk melihat notifikasi.',
@@ -143,10 +213,7 @@ class NotificationsPage extends StatelessWidget {
                       ),
                     )
                   : StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('notifications')
-                          .where('userId', isEqualTo: uid)
-                          .snapshots(),
+                      stream: _notifStream,
                       builder: (context, snapshot) {
                         if (snapshot.connectionState ==
                             ConnectionState.waiting) {
@@ -234,6 +301,7 @@ class NotificationsPage extends StatelessWidget {
     final message = (data['message'] ?? data['body'] ?? '').toString();
     final type = (data['type'] ?? 'report_sent').toString();
     final status = (data['status'] ?? '').toString();
+    final reportId = (data['reportId'] ?? '').toString().trim();
     final adminNote = (data['adminNote'] ?? '').toString().trim();
     final photoUrl =
         (data['adminPhotoUrl'] ??
@@ -244,6 +312,8 @@ class NotificationsPage extends StatelessWidget {
             .trim();
     final isRead = data['isRead'] != false;
     final createdAt = _parseDate(data['createdAt']);
+    final isOpening = _openingNotifId == doc.id;
+    final hasReportLink = reportId.isNotEmpty;
 
     final bool isAdminReply =
         type == 'status_update' || status.isNotEmpty || adminNote.isNotEmpty;
@@ -283,7 +353,7 @@ class NotificationsPage extends StatelessWidget {
       shadowColor: Colors.black.withValues(alpha: 0.08),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => _markAsRead(doc),
+        onTap: () => _handleNotificationTap(doc, data),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -436,13 +506,48 @@ class NotificationsPage extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 8),
-                    Text(
-                      _formatDateTime(createdAt),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textDark.withValues(alpha: 0.55),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _formatDateTime(createdAt),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textDark.withValues(alpha: 0.55),
+                            ),
+                          ),
+                        ),
+                        if (isOpening)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primaryTeal,
+                            ),
+                          )
+                        else if (hasReportLink)
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Lihat laporan',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryTeal,
+                                ),
+                              ),
+                              SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 15,
+                                color: AppColors.primaryTeal,
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
                   ],
                 ),

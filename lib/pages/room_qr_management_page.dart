@@ -18,12 +18,49 @@ class RoomQrManagementPage extends StatefulWidget {
 
 class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
   final GlobalKey _stickerKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
   final RoomService _roomService = RoomService();
-  bool _isDownloading = false;
+  late final Stream<QuerySnapshot> _roomsStream;
 
+  bool _isDownloading = false;
   RoomModel? _selectedRoom;
 
+  @override
+  void initState() {
+    super.initState();
+    _roomsStream = _roomService.streamRooms();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _selectRoom(RoomModel room) {
+    if (_selectedRoom?.code == room.code) {
+      _scrollToPreview();
+      return;
+    }
+    setState(() => _selectedRoom = room);
+    _scrollToPreview();
+  }
+
+  void _scrollToPreview() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 280), () {
+        if (!mounted || !_scrollController.hasClients) return;
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        );
+      });
+    });
+  }
+
   void _showAddRoomDialog() {
+    final pageContext = context;
     final codeController = TextEditingController();
     final nameController = TextEditingController();
     final locationController = TextEditingController();
@@ -31,9 +68,9 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
     String? dialogError;
 
     showDialog(
-      context: context,
+      context: pageContext,
       builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+        builder: (dialogContext, setDialogState) => AlertDialog(
           title: const Text('Add New Room'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -121,13 +158,14 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                             location: location,
                           );
                         });
+                        _scrollToPreview();
 
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
 
-                        if (!mounted) return;
+                        if (!pageContext.mounted) return;
                         await SuccessReportDialog.show(
-                          this.context,
+                          pageContext,
                           title: 'Ruangan & QR Berhasil Dibuat!',
                           message:
                               'Stiker QR untuk $code ($name) siap diunduh atau dicetak.',
@@ -208,6 +246,8 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
+          controller: _scrollController,
+          physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,11 +289,12 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
               ),
               const SizedBox(height: 18),
 
-              // Daftar Ruangan Real-Time dari Firestore
+              // Daftar Ruangan Real-Time dari Firestore (tanpa reset stream)
               StreamBuilder<QuerySnapshot>(
-                stream: _roomService.streamRooms(),
+                stream: _roomsStream,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
+                  if (!snapshot.hasData &&
+                      snapshot.connectionState == ConnectionState.waiting) {
                     return const Center(
                       child: Padding(
                         padding: EdgeInsets.all(20),
@@ -292,8 +333,7 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                         .map(
                           (room) => RoomCard(
                             room: room,
-                            onViewQr: () =>
-                                setState(() => _selectedRoom = room),
+                            onViewQr: () => _selectRoom(room),
                           ),
                         )
                         .toList(),
@@ -301,14 +341,41 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                 },
               ),
 
-              // Preview Stiker QR
-              if (_selectedRoom != null)
-                QrStickerPreview(
-                  room: _selectedRoom!,
-                  stickerBoundaryKey: _stickerKey,
-                  onClose: () => setState(() => _selectedRoom = null),
-                  onDownloadPng: _handleDownloadPng,
-                ),
+              // Preview Stiker QR dengan transisi halus (satu instance GlobalKey)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _selectedRoom == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey<String>(_selectedRoom!.code),
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, child) {
+                            return Opacity(
+                              opacity: value,
+                              child: Transform.translate(
+                                offset: Offset(0, 12 * (1 - value)),
+                                child: Transform.scale(
+                                  scale: 0.98 + (0.02 * value),
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                          child: QrStickerPreview(
+                            room: _selectedRoom!,
+                            stickerBoundaryKey: _stickerKey,
+                            onClose: () => setState(() => _selectedRoom = null),
+                            onDownloadPng: _handleDownloadPng,
+                          ),
+                        ),
+                      ),
+              ),
             ],
           ),
         ),

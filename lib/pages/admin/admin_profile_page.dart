@@ -4,20 +4,64 @@ import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
+import '../../services/realtime_notification_watcher.dart';
 import '../../services/user_service.dart';
 import '../../widgets/campus_pattern_background.dart';
 import '../auth/login_page.dart';
-import '../../services/realtime_notification_watcher.dart';
+import 'admin_guide_page.dart';
+import 'admin_report_statistics_page.dart';
 
-class AdminProfilePage extends StatelessWidget {
+class AdminProfilePage extends StatefulWidget {
   const AdminProfilePage({super.key});
 
-  Future<void> _handleLogout(BuildContext context) async {
+  @override
+  State<AdminProfilePage> createState() => _AdminProfilePageState();
+}
+
+class _AdminProfilePageState extends State<AdminProfilePage> {
+  User? _currentUser;
+  Stream<UserModel?>? _profileStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentUser = FirebaseAuth.instance.currentUser;
+    if (_currentUser != null) {
+      _profileStream = UserService().streamUserProfile(_currentUser!.uid);
+    }
+  }
+
+  Future<void> _handleLogout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Keluar Akun'),
+        content: const Text('Apakah kamu yakin ingin keluar dari CampusCare?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
     // Matikan watcher & bersihkan listener sebelum sesi Firebase dicabut
     RealtimeNotificationWatcher.instance.stopAll();
-    
+
     await AuthService().signOut();
-    if (!context.mounted) return;
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -25,9 +69,288 @@ class AdminProfilePage extends StatelessWidget {
     );
   }
 
+  void _showAccessRightsSheet({
+    required String displayName,
+    required String email,
+    required String uid,
+  }) {
+    const permissions = [
+      'Melihat & memfilter seluruh laporan mahasiswa',
+      'Mengubah status & mengunggah foto bukti perbaikan',
+      'Menambah ruangan & mencetak stiker QR',
+      'Mengelola pengumuman & info kampus',
+    ];
+
+    bool isSendingReset = false;
+    String? resetError;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          Future<void> handleResetPassword() async {
+            final cleanEmail = email.trim();
+            if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
+              setSheetState(() {
+                resetError = 'Email akun tidak valid untuk reset password.';
+              });
+              return;
+            }
+
+            setSheetState(() {
+              isSendingReset = true;
+              resetError = null;
+            });
+
+            try {
+              await FirebaseAuth.instance.sendPasswordResetEmail(
+                email: cleanEmail,
+              );
+              if (!sheetCtx.mounted) return;
+              Navigator.pop(sheetCtx);
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Link reset password telah dikirim ke $cleanEmail.',
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            } on FirebaseAuthException catch (e) {
+              setSheetState(() {
+                isSendingReset = false;
+                resetError =
+                    e.message ?? 'Gagal mengirim email reset password.';
+              });
+            } catch (_) {
+              setSheetState(() {
+                isSendingReset = false;
+                resetError = 'Terjadi kesalahan saat mengirim email reset.';
+              });
+            }
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE3F2F0),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.verified_user_rounded,
+                          color: AppColors.primaryTeal,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Hak Akses & Keamanan',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Detail izin aktif untuk akun petugas ini',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textGrey,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Ringkasan identitas akun
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primaryTeal.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildInfoRow('Nama', displayName),
+                        const Divider(height: 16),
+                        _buildInfoRow('Role Aktif', 'Admin Sarpras Kampus'),
+                        const Divider(height: 16),
+                        _buildInfoRow('Email', email),
+                        const Divider(height: 16),
+                        _buildInfoRow('ID Akun', uid.isNotEmpty ? uid : '-'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  const Text(
+                    'Daftar Izin yang Dimiliki',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ...permissions.map(
+                    (perm) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: Color(0xFF2E7D32),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              perm,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                height: 1.35,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (resetError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFDE2E2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        resetError!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFFC0392B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: isSendingReset ? null : handleResetPassword,
+                      icon: isSendingReset
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primaryTeal,
+                              ),
+                            )
+                          : const Icon(Icons.lock_reset_rounded, size: 20),
+                      label: Text(
+                        isSendingReset
+                            ? 'Mengirim Email...'
+                            : 'Kirim Email Reset Password',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primaryTeal,
+                        side: const BorderSide(color: AppColors.primaryTeal),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 86,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final currentUser = FirebaseAuth.instance.currentUser;
     const softRedBg = Color(0xFFFDE2E2);
     const redText = Color(0xFFC0392B);
 
@@ -35,21 +358,20 @@ class AdminProfilePage extends StatelessWidget {
       backgroundColor: AppColors.background,
       body: CampusPatternBackground(
         child: StreamBuilder<UserModel?>(
-          stream: currentUser != null
-              ? UserService().streamUserProfile(currentUser.uid)
-              : null,
+          stream: _profileStream,
           builder: (context, snapshot) {
             final profile = snapshot.data;
             final displayName = profile?.name.isNotEmpty == true
                 ? profile!.name
-                : (currentUser?.displayName ?? 'Admin Sarpras');
+                : (_currentUser?.displayName ?? 'Admin Sarpras');
             final email = profile?.email.isNotEmpty == true
                 ? profile!.email
-                : (currentUser?.email ?? 'admin@stmikppkia.ac.id');
+                : (_currentUser?.email ?? 'admin@stmikppkia.ac.id');
             final nim = profile?.nim.isNotEmpty == true
                 ? profile!.nim
                 : 'SARPRAS';
-            final photoUrl = profile?.photoUrl ?? currentUser?.photoURL ?? '';
+            final photoUrl = profile?.photoUrl ?? _currentUser?.photoURL ?? '';
+            final uid = _currentUser?.uid ?? '';
 
             return Column(
               children: [
@@ -136,7 +458,8 @@ class AdminProfilePage extends StatelessWidget {
                 // Menu & Tombol Keluar
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 112),
                     child: Column(
                       children: [
                         Container(
@@ -154,10 +477,33 @@ class AdminProfilePage extends StatelessWidget {
                           child: Column(
                             children: [
                               _buildMenuItem(
+                                icon: Icons.bar_chart_rounded,
+                                title: 'Statistik Laporan',
+                                subtitle: 'Ringkasan, tren & ruangan terbanyak',
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const AdminReportStatisticsPage(),
+                                    ),
+                                  );
+                                },
+                              ),
+                              const Divider(
+                                height: 1,
+                                indent: 16,
+                                endIndent: 16,
+                              ),
+                              _buildMenuItem(
                                 icon: Icons.verified_user_outlined,
                                 title: 'Hak Akses Akun',
                                 subtitle: 'Role: Admin Sarpras Kampus',
-                                onTap: () {},
+                                onTap: () => _showAccessRightsSheet(
+                                  displayName: displayName,
+                                  email: email,
+                                  uid: uid,
+                                ),
                               ),
                               const Divider(
                                 height: 1,
@@ -169,7 +515,14 @@ class AdminProfilePage extends StatelessWidget {
                                 title: 'Panduan Petugas',
                                 subtitle:
                                     'Cara tindak lanjut laporan & cetak QR',
-                                onTap: () {},
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const AdminGuidePage(),
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ),
@@ -181,7 +534,7 @@ class AdminProfilePage extends StatelessWidget {
                           width: double.infinity,
                           height: 52,
                           child: TextButton.icon(
-                            onPressed: () => _handleLogout(context),
+                            onPressed: _handleLogout,
                             icon: const Icon(
                               Icons.logout_rounded,
                               color: redText,

@@ -20,6 +20,10 @@ class _ScanQrPageState extends State<ScanQrPage> {
 
   bool _isProcessing = false;
   bool _isTorchOn = false;
+  String? _inlineError;
+  DateTime? _lastInvalidTime;
+  String? _lastNotFoundCode;
+  DateTime? _lastNotFoundTime;
 
   @override
   void dispose() {
@@ -28,7 +32,15 @@ class _ScanQrPageState extends State<ScanQrPage> {
     super.dispose();
   }
 
-  Future<void> _processRoomCode(String rawValue) async {
+  void _setInlineError(String message) {
+    if (!mounted) return;
+    setState(() => _inlineError = message);
+  }
+
+  Future<void> _processRoomCode(
+    String rawValue, {
+    bool fromManual = false,
+  }) async {
     if (_isProcessing) return;
     final cleanRaw = rawValue.trim();
     if (cleanRaw.isEmpty) return;
@@ -37,34 +49,62 @@ class _ScanQrPageState extends State<ScanQrPage> {
     String roomCode = cleanRaw;
     final uri = Uri.tryParse(cleanRaw);
     if (uri != null && uri.queryParameters.containsKey('room')) {
-      roomCode = uri.queryParameters['room']!.trim();
+      roomCode = (uri.queryParameters['room'] ?? '').trim();
     }
 
-    setState(() => _isProcessing = true);
+    // Tolak QR asing / URL berisi "/" atau "//" sebelum memanggil Firestore
+    if (!RoomService.isValidRoomCode(roomCode)) {
+      final now = DateTime.now();
+      if (fromManual ||
+          _lastInvalidTime == null ||
+          now.difference(_lastInvalidTime!).inMilliseconds >= 2000) {
+        _lastInvalidTime = now;
+        _setInlineError(
+          fromManual
+              ? 'Format kode tidak valid (contoh: R-204).'
+              : 'Kode QR ini bukan stiker ruangan CampusCare.',
+        );
+      }
+      return;
+    }
+
+    final normalizedCode = roomCode.toUpperCase();
+    final now = DateTime.now();
+
+    // Cegah kamera memanggil Firestore berulang untuk barcode valid yang tidak terdaftar
+    if (!fromManual &&
+        _lastNotFoundCode == normalizedCode &&
+        _lastNotFoundTime != null &&
+        now.difference(_lastNotFoundTime!).inSeconds < 3) {
+      return;
+    }
+
+    setState(() {
+      _isProcessing = true;
+      _inlineError = null;
+    });
     await _scannerController.stop();
 
     try {
-      final RoomData? room = await _roomService.getRoomByCode(roomCode);
+      final RoomData? room = await _roomService.getRoomByCode(normalizedCode);
       if (!mounted) return;
 
       if (room != null) {
+        _lastNotFoundCode = null;
+        _lastNotFoundTime = null;
         _showRoomFoundSheet(room);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Kode ruangan "$roomCode" tidak ditemukan di sistem.'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
+        _lastNotFoundCode = normalizedCode;
+        _lastNotFoundTime = DateTime.now();
+        _setInlineError('Kode ruangan "$normalizedCode" tidak ditemukan.');
         await _resumeScanner();
       }
-    } catch (e) {
+    } catch (_) {
+      _lastNotFoundCode = normalizedCode;
+      _lastNotFoundTime = DateTime.now();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal memproses ruangan: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
+      _setInlineError(
+        'Gagal membaca data ruangan. Periksa koneksi lalu coba lagi.',
       );
       await _resumeScanner();
     }
@@ -83,13 +123,11 @@ class _ScanQrPageState extends State<ScanQrPage> {
   Future<void> _handleManualSubmit() async {
     final code = _manualCodeController.text.trim();
     if (code.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Masukkan kode ruangan terlebih dahulu')),
-      );
+      _setInlineError('Masukkan kode ruangan terlebih dahulu.');
       return;
     }
     FocusScope.of(context).unfocus();
-    await _processRoomCode(code);
+    await _processRoomCode(code, fromManual: true);
   }
 
   Future<void> _resumeScanner() async {
@@ -248,7 +286,6 @@ class _ScanQrPageState extends State<ScanQrPage> {
                       size: Size(scanBoxSize, scanBoxSize),
                       painter: _CornerBracketPainter(),
                     ),
-                    // Garis pemindai horizontal tipis
                     Container(
                       margin: const EdgeInsets.symmetric(horizontal: 20),
                       height: 1.5,
@@ -323,7 +360,6 @@ class _ScanQrPageState extends State<ScanQrPage> {
                         ),
                       ),
                     ),
-                    // Spacer agar judul tetap tepat di tengah
                     const SizedBox(width: 48),
                   ],
                 ),
@@ -331,7 +367,7 @@ class _ScanQrPageState extends State<ScanQrPage> {
             ),
           ),
 
-          // 6. Panel Bawah Putih (Input Manual + Torch + Continue)
+          // 6. Panel Bawah Putih (Input Manual + Torch + Pesan Inline)
           Positioned(
             left: 0,
             right: 0,
@@ -375,7 +411,6 @@ class _ScanQrPageState extends State<ScanQrPage> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        // Tombol Lampu Flash (Torch)
                         InkWell(
                           onTap: () async {
                             await _scannerController.toggleTorch();
@@ -386,7 +421,9 @@ class _ScanQrPageState extends State<ScanQrPage> {
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: _isTorchOn
-                                  ? AppColors.primaryTeal.withValues(alpha: 0.15)
+                                  ? AppColors.primaryTeal.withValues(
+                                      alpha: 0.15,
+                                    )
                                   : const Color(0xFFF0F4F3),
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -411,6 +448,11 @@ class _ScanQrPageState extends State<ScanQrPage> {
                               controller: _manualCodeController,
                               textCapitalization: TextCapitalization.characters,
                               textInputAction: TextInputAction.go,
+                              onChanged: (_) {
+                                if (_inlineError != null) {
+                                  setState(() => _inlineError = null);
+                                }
+                              },
                               onSubmitted: (_) => _handleManualSubmit(),
                               decoration: InputDecoration(
                                 hintText: 'Contoh: R-204',
@@ -436,11 +478,15 @@ class _ScanQrPageState extends State<ScanQrPage> {
                         SizedBox(
                           height: 46,
                           child: ElevatedButton(
-                            onPressed: _isProcessing ? null : _handleManualSubmit,
+                            onPressed: _isProcessing
+                                ? null
+                                : _handleManualSubmit,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primaryTeal,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -456,6 +502,40 @@ class _ScanQrPageState extends State<ScanQrPage> {
                         ),
                       ],
                     ),
+                    if (_inlineError != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFDECEC),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 16,
+                              color: Color(0xFFC0392B),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _inlineError!,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFFC0392B),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -467,15 +547,11 @@ class _ScanQrPageState extends State<ScanQrPage> {
   }
 }
 
-// Overlay gelap di luar kotak scan
 class _ScannerOverlayPainter extends CustomPainter {
   final double scanBoxSize;
   final double verticalOffset;
 
-  _ScannerOverlayPainter({
-    required this.scanBoxSize,
-    this.verticalOffset = 0,
-  });
+  _ScannerOverlayPainter({required this.scanBoxSize, this.verticalOffset = 0});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -510,7 +586,6 @@ class _ScannerOverlayPainter extends CustomPainter {
       oldDelegate.verticalOffset != verticalOffset;
 }
 
-// 4 sudut putih (Corner Brackets)
 class _CornerBracketPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -525,22 +600,18 @@ class _CornerBracketPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final path = Path()
-      // Kiri atas
       ..moveTo(0, cornerLength)
       ..lineTo(0, radius)
       ..quadraticBezierTo(0, 0, radius, 0)
       ..lineTo(cornerLength, 0)
-      // Kanan atas
       ..moveTo(size.width - cornerLength, 0)
       ..lineTo(size.width - radius, 0)
       ..quadraticBezierTo(size.width, 0, size.width, radius)
       ..lineTo(size.width, cornerLength)
-      // Kiri bawah
       ..moveTo(0, size.height - cornerLength)
       ..lineTo(0, size.height - radius)
       ..quadraticBezierTo(0, size.height, radius, size.height)
       ..lineTo(cornerLength, size.height)
-      // Kanan bawah
       ..moveTo(size.width - cornerLength, size.height)
       ..lineTo(size.width - radius, size.height)
       ..quadraticBezierTo(

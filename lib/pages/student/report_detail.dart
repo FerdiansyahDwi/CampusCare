@@ -146,9 +146,6 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
       case 'selesai':
         statusColor = Colors.green;
         break;
-      case 'ditolak':
-        statusColor = Colors.red;
-        break;
       default:
         statusColor = Colors.amber.shade700; // Pending
     }

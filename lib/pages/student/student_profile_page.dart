@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/app_colors.dart';
 import '../../widgets/campus_pattern_background.dart';
 import '../auth/login_page.dart';
+import '../../services/realtime_notification_watcher.dart';
 
 class StudentProfilePage extends StatefulWidget {
   const StudentProfilePage({super.key});
@@ -162,6 +163,9 @@ class _StudentProfilePageState extends State<StudentProfilePage> {
     );
 
     if (confirm != true) return;
+
+    // Matikan watcher & bersihkan listener sebelum sesi Firebase dicabut
+    RealtimeNotificationWatcher.instance.stopAll();
 
     try {
       await GoogleSignIn.instance.signOut();

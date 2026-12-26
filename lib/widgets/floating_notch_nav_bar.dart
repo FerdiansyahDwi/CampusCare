@@ -4,7 +4,6 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Pilihan tema warna bar:
 /// - [FloatingNotchVariant.deepTeal]  : Hijau sesuai header CampusCare (#134E4A)
 /// - [FloatingNotchVariant.darkGray]  : Abu gelap netral (cool charcoal)
 /// - [FloatingNotchVariant.lightGray] : Abu terang netral (cool mist)
@@ -368,28 +367,41 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                       ),
                                       if (isSelected)
                                         Positioned(
-                                          bottom: 9.0,
+                                          top:
+                                              (_restingCenterDy +
+                                                      buttonRadius +
+                                                      widget.notchGap +
+                                                      widget.stitchInset)
+                                                  .clamp(
+                                                    0.0,
+                                                    widget.barHeight -
+                                                        widget.stitchInset,
+                                                  ),
+                                          bottom: widget.stitchInset + 1.0,
                                           left: 2,
                                           right: 2,
-                                          child: Opacity(
-                                            opacity: labelOpacity,
-                                            child: Transform.translate(
-                                              offset: Offset(
-                                                0,
-                                                (1.0 - labelOpacity) * 3.0,
-                                              ),
-                                              child: Text(
-                                                item.label.toUpperCase(),
-                                                textAlign: TextAlign.center,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 8.8,
-                                                  height: 1.0,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: 0.55,
-                                                  color:
-                                                      palette.activeLabelColor,
+                                          child: Center(
+                                            child: Opacity(
+                                              opacity: labelOpacity,
+                                              child: Transform.translate(
+                                                offset: Offset(
+                                                  0,
+                                                  (1.0 - labelOpacity) * 3.0,
+                                                ),
+                                                child: Text(
+                                                  item.label.toUpperCase(),
+                                                  textAlign: TextAlign.center,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 8.8,
+                                                    height: 1.0,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: 0.55,
+                                                    color: palette
+                                                        .activeLabelColor,
+                                                  ),
                                                 ),
                                               ),
                                             ),

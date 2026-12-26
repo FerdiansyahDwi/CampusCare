@@ -7,6 +7,7 @@ import '../services/qr_download_service.dart';
 import '../services/room_service.dart';
 import '../widgets/qr_sticker_preview.dart';
 import '../widgets/room_card.dart';
+import '../widgets/success_report_dialog.dart';
 
 class RoomQrManagementPage extends StatefulWidget {
   const RoomQrManagementPage({super.key});
@@ -27,6 +28,7 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
     final nameController = TextEditingController();
     final locationController = TextEditingController();
     bool isSaving = false;
+    String? dialogError;
 
     showDialog(
       context: context,
@@ -53,6 +55,17 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                   labelText: 'Location (Floor & Building)',
                 ),
               ),
+              if (dialogError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  dialogError!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -74,11 +87,25 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
                           ? '1st Floor, Building A'
                           : locationController.text.trim();
 
-                      if (code.isEmpty || name.isEmpty) return;
+                      if (code.isEmpty || name.isEmpty) {
+                        setDialogState(
+                          () => dialogError =
+                              'Kode dan nama ruangan wajib diisi.',
+                        );
+                        return;
+                      }
+                      if (!RoomService.isValidRoomCode(code)) {
+                        setDialogState(
+                          () => dialogError = 'Kode hanya boleh huruf, angka, spasi, "-" atau "_".',
+                        );
+                        return;
+                      }
 
-                      setDialogState(() => isSaving = true);
+                      setDialogState(() {
+                        isSaving = true;
+                        dialogError = null;
+                      });
                       try {
-                        // Simpan langsung ke koleksi 'rooms' di Firestore
                         await _roomService.addRoom(
                           code: code,
                           roomName: name,
@@ -97,23 +124,20 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
 
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Ruangan $code berhasil ditambahkan!',
-                            ),
-                            backgroundColor: AppColors.primaryTeal,
-                          ),
+
+                        if (!mounted) return;
+                        await SuccessReportDialog.show(
+                          this.context,
+                          title: 'Ruangan & QR Berhasil Dibuat!',
+                          message:
+                              'Stiker QR untuk $code ($name) siap diunduh atau dicetak.',
+                          autoCloseDuration: const Duration(milliseconds: 2000),
                         );
                       } catch (e) {
-                        setDialogState(() => isSaving = false);
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          SnackBar(
-                            content: Text('Gagal menyimpan ruangan: $e'),
-                            backgroundColor: Colors.redAccent,
-                          ),
-                        );
+                        setDialogState(() {
+                          isSaving = false;
+                          dialogError = 'Gagal menyimpan ruangan: $e';
+                        });
                       }
                     },
               child: isSaving
@@ -134,44 +158,49 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
   }
 
   Future<void> _handleDownloadPng() async {
-  if (_selectedRoom == null || _isDownloading) return;
+    if (_selectedRoom == null || _isDownloading) return;
 
-  setState(() => _isDownloading = true);
-  try {
-    final safeCode = _selectedRoom!.code.replaceAll(
-      RegExp(r'[^a-zA-Z0-9_-]'),
-      '_',
-    );
-    final savedName = await QrDownloadService.saveStickerAsPng(
-      boundaryKey: _stickerKey,
-      fileName: 'CampusCare_$safeCode',
-    );
+    setState(() => _isDownloading = true);
+    try {
+      final safeCode = _selectedRoom!.code.replaceAll(
+        RegExp(r'[^a-zA-Z0-9_-]'),
+        '_',
+      );
+      final savedName = await QrDownloadService.saveStickerAsPng(
+        boundaryKey: _stickerKey,
+        fileName: 'CampusCare_$safeCode',
+      );
 
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          savedName != null
-              ? 'Berhasil disimpan ke Galeri: $savedName'
-              : 'Gagal membuat gambar stiker.',
+      if (!mounted) return;
+      if (savedName != null) {
+        await SuccessReportDialog.show(
+          context,
+          title: 'QR Berhasil Disimpan!',
+          message: 'File $savedName telah tersimpan di Galeri HP kamu.',
+          autoCloseDuration: const Duration(milliseconds: 2000),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal membuat gambar stiker.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengunduh PNG: $e'),
+          backgroundColor: Colors.redAccent,
         ),
-        backgroundColor: AppColors.primaryTeal,
-      ),
-    );
-  } catch (e) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Gagal mengunduh PNG: $e'),
-        backgroundColor: Colors.redAccent,
-      ),
-    );
-  } finally {
-    if (mounted) {
-      setState(() => _isDownloading = false);
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isDownloading = false);
+      }
     }
   }
-}
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +208,7 @@ class _RoomQrManagementPageState extends State<RoomQrManagementPage> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

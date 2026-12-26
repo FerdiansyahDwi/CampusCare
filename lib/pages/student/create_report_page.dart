@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../services/cloudinary_service.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ import '../../services/notification_service.dart';
 import '../../services/report_service.dart';
 import '../../services/room_service.dart';
 import '../../services/user_service.dart';
+import '../../widgets/success_report_dialog.dart';
 
 class CreateReportPage extends StatefulWidget {
   final RoomData room;
@@ -58,9 +60,8 @@ class _CreateReportPageState extends State<CreateReportPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengambil foto: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal mengambil foto: $e')));
     }
   }
 
@@ -171,25 +172,29 @@ class _CreateReportPageState extends State<CreateReportPage> {
 
       await _reportService.createReport(report);
 
-      // Simpan notifikasi otomatis setelah laporan berhasil terkirim
+      // Simpan notifikasi otomatis + pop-up sistem setelah laporan terkirim
       await NotificationService().addNotification(
         userId: user.uid,
         title: 'Laporan Terkirim',
-        message: 'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',
+        message:
+            'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',
         type: 'create',
       );
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Laporan berhasil dikirim!')),
+      // Pop-up animasi centang di tengah layar (menggantikan SnackBar bawah)
+      await SuccessReportDialog.show(
+        context,
+        reportTitle: title,
+        roomName: widget.room.roomName,
       );
+      if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengirim laporan: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal mengirim laporan: $e')));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -497,8 +502,7 @@ class _CreateReportPageState extends State<CreateReportPage> {
               controller: _titleController,
               maxLines: 4,
               decoration: InputDecoration(
-                hintText:
-                    'Contoh: AC bocor dan tidak dingin saat jam kuliah berlangsung...',
+                hintText: 'Contoh: AC bocor dan tidak dingin saat jam kuliah berlangsung...',
                 hintStyle: const TextStyle(fontSize: 13, color: Colors.black38),
                 filled: true,
                 fillColor: AppColors.cardWhite,

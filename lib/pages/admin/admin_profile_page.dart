@@ -7,11 +7,15 @@ import '../../services/auth_service.dart';
 import '../../services/user_service.dart';
 import '../../widgets/campus_pattern_background.dart';
 import '../auth/login_page.dart';
+import '../../services/realtime_notification_watcher.dart';
 
 class AdminProfilePage extends StatelessWidget {
   const AdminProfilePage({super.key});
 
   Future<void> _handleLogout(BuildContext context) async {
+    // Matikan watcher & bersihkan listener sebelum sesi Firebase dicabut
+    RealtimeNotificationWatcher.instance.stopAll();
+    
     await AuthService().signOut();
     if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(

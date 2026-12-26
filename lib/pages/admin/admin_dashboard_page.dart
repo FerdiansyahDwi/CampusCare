@@ -4,10 +4,10 @@ import '../../core/app_colors.dart';
 import '../../core/smooth_route.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_pattern_background.dart';
 import 'admin_info_page.dart';
 import 'admin_profile_page.dart';
 import 'admin_report_detail_page.dart';
-import '../../widgets/campus_pattern_background.dart';
 
 class AdminDashboardPage extends StatefulWidget {
   final VoidCallback? onProfileTap;
@@ -19,16 +19,15 @@ class AdminDashboardPage extends StatefulWidget {
 }
 
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
+  final ReportService _reportService = ReportService();
   late final Stream<List<ReportModel>> _reportsStream;
+  String _selectedFilter = 'Semua';
 
   @override
   void initState() {
     super.initState();
     _reportsStream = _reportService.streamAllReports();
   }
-
-  final ReportService _reportService = ReportService();
-  String _selectedFilter = 'Semua';
 
   String _formatShortDate(DateTime date) {
     const months = [
@@ -65,7 +64,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           stream: _reportsStream,
           builder: (context, snapshot) {
             final allReports = snapshot.data ?? [];
-        
+
             // Hitung ringkasan jumlah status secara real-time
             final pendingCount = allReports
                 .where((r) => r.status == 'Pending')
@@ -76,12 +75,12 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
             final doneCount = allReports
                 .where((r) => r.status == 'Selesai')
                 .length;
-        
+
             // Filter daftar laporan sesuai chip yang dipilih
             final filteredReports = _selectedFilter == 'Semua'
                 ? allReports
                 : allReports.where((r) => r.status == _selectedFilter).toList();
-        
+
             return Column(
               children: [
                 _buildTopHeader(
@@ -130,7 +129,13 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                             if (filteredReports.isEmpty)
                               _buildEmptyState()
                             else
-                              ...filteredReports.map(_buildReportCard),
+                              ...List.generate(
+                                filteredReports.length,
+                                (index) => _buildAnimatedReportCard(
+                                  filteredReports[index],
+                                  index,
+                                ),
+                              ),
                           ],
                         ),
                 ),
@@ -404,10 +409,11 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   }
 
   Widget _buildAnimatedReportCard(ReportModel report, int index) {
+    final clampedIndex = index > 8 ? 8 : index;
     return TweenAnimationBuilder<double>(
       key: ValueKey('${_selectedFilter}_${report.id}'),
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 260 + (index * 60)),
+      duration: Duration(milliseconds: 260 + (clampedIndex * 60)),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) {
         return Opacity(

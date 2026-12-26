@@ -5,11 +5,13 @@ import '../../core/app_colors.dart';
 class RecentReportsSection extends StatelessWidget {
   final List reports;
   final ValueChanged<int> onReportTap;
+  final VoidCallback? onViewAllTap;
 
   const RecentReportsSection({
     super.key,
     required this.reports,
     required this.onReportTap,
+    this.onViewAllTap,
   });
 
   Color _getStatusColor(String status) {
@@ -36,7 +38,7 @@ class RecentReportsSection extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: () {},
+                onPressed: onViewAllTap,
                 child: const Text(
                   'Lihat Semua',
                   style: TextStyle(color: AppColors.primaryTeal, fontSize: 13),
@@ -49,7 +51,7 @@ class RecentReportsSection extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
             itemCount: reports.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final report = reports[index];
               final status = report['status'] ?? 'Pending';

@@ -6,7 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/cloudinary_service.dart';
+import '../../services/realtime_notification_watcher.dart';
 import '../../services/report_service.dart';
+import '../../widgets/success_report_dialog.dart';
 
 class AdminReportDetailPage extends StatefulWidget {
   final ReportModel report;
@@ -45,8 +47,18 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
@@ -65,9 +77,8 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal mengambil foto: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal mengambil foto: $e')));
     }
   }
 
@@ -149,8 +160,9 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
     try {
       String repairImageUrl = _existingRepairImageUrl;
       if (_selectedRepairImage != null) {
-        repairImageUrl =
-            await _cloudinaryService.uploadImage(_selectedRepairImage!);
+        repairImageUrl = await _cloudinaryService.uploadImage(
+          _selectedRepairImage!,
+        );
         if (!mounted) return;
         setState(() => _loadingText = 'Menyimpan perubahan...');
       }
@@ -162,15 +174,29 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
         adminNote: _noteController.text.trim(),
       );
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Berhasil memperbarui status menjadi "$_selectedStatus"',
-          ),
-          backgroundColor: AppColors.primaryTeal,
-        ),
+      // Kirim notifikasi balasan ke Firestore agar muncul di halaman Notifikasi
+      // & memicu notif sistem di HP pelapor
+      await RealtimeNotificationWatcher.sendAdminReplyNotification(
+        userId: widget.report.userId,
+        reportId: widget.report.id,
+        reportTitle: widget.report.title,
+        roomName: widget.report.roomName.isNotEmpty
+            ? widget.report.roomName
+            : 'Ruang ${widget.report.roomCode}',
+        newStatus: _selectedStatus,
+        adminNote: _noteController.text.trim(),
+        adminPhotoUrl: repairImageUrl,
       );
+
+      if (!mounted) return;
+      await SuccessReportDialog.show(
+        context,
+        title: 'Status Berhasil Diperbarui!',
+        message:
+            'Laporan "${widget.report.title}" diubah menjadi "$_selectedStatus" dan notifikasi telah dikirim ke pelapor.',
+        autoCloseDuration: const Duration(milliseconds: 2000),
+      );
+      if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -280,7 +306,6 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Foto Bukti Kerusakan dari Mahasiswa
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: widget.report.imageUrl.isNotEmpty
@@ -292,11 +317,11 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
                     errorBuilder: (_, _, _) =>
                         _buildPhotoPlaceholder('Gagal memuat foto kerusakan'),
                   )
-                : _buildPhotoPlaceholder('Tidak ada lampiran foto dari pelapor'),
+                : _buildPhotoPlaceholder(
+                    'Tidak ada lampiran foto dari pelapor',
+                  ),
           ),
           const SizedBox(height: 14),
-
-          // Baris Ruangan & Badge Status
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -331,8 +356,6 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
             ],
           ),
           const SizedBox(height: 8),
-
-          // Kategori & Deskripsi Keluhan
           Text(
             widget.report.category,
             style: const TextStyle(
@@ -351,8 +374,6 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
             ),
           ),
           const Divider(height: 24),
-
-          // Info Pelapor & Waktu
           Row(
             children: [
               const Icon(
@@ -453,8 +474,9 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.bold,
-                            color:
-                                isSelected ? Colors.white : AppColors.textDark,
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.textDark,
                           ),
                         ),
                       ),
@@ -659,8 +681,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
             controller: _noteController,
             maxLines: 3,
             decoration: InputDecoration(
-              hintText:
-                  'Contoh: Kapasitor AC sudah diganti dan suhu ruangan kembali normal...',
+              hintText: 'Contoh: Kapasitor AC sudah diganti dan suhu ruangan kembali normal...',
               hintStyle: const TextStyle(fontSize: 12.5),
               filled: true,
               fillColor: AppColors.background,

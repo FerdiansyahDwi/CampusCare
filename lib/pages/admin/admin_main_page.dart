@@ -1,6 +1,9 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../services/notification_service.dart';
+import '../../services/realtime_notification_watcher.dart';
 import '../../widgets/floating_notch_nav_bar.dart';
 import '../../widgets/smooth_tab_view.dart';
 import '../room_qr_management_page.dart';
@@ -21,11 +24,28 @@ class _AdminMainPageState extends State<AdminMainPage> {
   @override
   void initState() {
     super.initState();
+
+    final adminUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (adminUid.isNotEmpty) {
+      RealtimeNotificationWatcher.instance.startAdminReportWatcher(
+        adminUid: adminUid,
+        onNotify: ({required id, required title, required body}) async {
+          await NotificationService().showLocalPopup(title: title, body: body);
+        },
+      );
+    }
+
     _pages = [
       AdminDashboardPage(onProfileTap: () => _selectTab(2)),
       const RoomQrManagementPage(),
       const AdminProfilePage(),
     ];
+  }
+
+  @override
+  void dispose() {
+    RealtimeNotificationWatcher.instance.stopAdmin();
+    super.dispose();
   }
 
   void _selectTab(int index) {

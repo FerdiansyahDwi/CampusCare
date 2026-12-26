@@ -1,139 +1,455 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
-import '../../services/notification_service.dart';
+import '../../widgets/campus_pattern_background.dart';
 
 class NotificationsPage extends StatelessWidget {
   const NotificationsPage({super.key});
 
   String _formatDateTime(DateTime date) {
     const days = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
     ];
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final dayName = days[date.weekday - 1];
     final d = date.day.toString().padLeft(2, '0');
     final m = months[date.month - 1];
-    final y = date.year;
     final hh = date.hour.toString().padLeft(2, '0');
     final mm = date.minute.toString().padLeft(2, '0');
-    return '$dayName, $d $m $y • $hh.$mm WIB';
+    return '$dayName, $d $m ${date.year} • $hh.$mm WIB';
   }
 
-  IconData _iconForType(String type) {
-    switch (type) {
-      case 'create':
-        return Icons.send_rounded;
-      case 'delete':
-        return Icons.delete_outline_rounded;
-      case 'status':
-        return Icons.published_with_changes_rounded;
-      default:
-        return Icons.edit_note_rounded;
-    }
+  DateTime _parseDate(dynamic raw) {
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    return DateTime.now();
+  }
+
+  Future<void> _markAsRead(DocumentSnapshot doc) async {
+    try {
+      final data = doc.data() as Map<String, dynamic>?;
+      if (data?['isRead'] == false) {
+        await doc.reference.update({'isRead': true});
+      }
+    } catch (_) {}
+  }
+
+  void _showPhotoPreview(BuildContext context, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.85),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topRight,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: InteractiveViewer(
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Container(
+                    color: Colors.black54,
+                    padding: const EdgeInsets.all(24),
+                    child: const Text(
+                      'Gagal memuat foto bukti.',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: () => Navigator.pop(ctx),
+              icon: const CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: Icon(Icons.close, color: Colors.white, size: 20),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final notifService = NotificationService();
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text('Notifikasi'),
-        backgroundColor: AppColors.primaryTeal,
-        foregroundColor: Colors.white,
-      ),
-      body: StreamBuilder<List<AppNotification>>(
-        stream: notifService.streamUserNotifications(uid),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.primaryTeal),
-            );
-          }
-
-          final items = snapshot.data ?? [];
-          if (items.isEmpty) {
-            return const Center(
-              child: Text(
-                'Belum ada aktivitas atau notifikasi',
-                style: TextStyle(color: AppColors.textGrey),
-              ),
-            );
-          }
-
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final notif = items[index];
-              return Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.cardWhite,
-                  borderRadius: BorderRadius.circular(14),
-                ),
+      body: CampusPatternBackground(
+        child: Column(
+          children: [
+            // Header hijau tetap di atas
+            Container(
+              padding: const EdgeInsets.fromLTRB(10, 10, 20, 14),
+              color: AppColors.primaryTeal,
+              child: SafeArea(
+                bottom: false,
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryTeal.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        _iconForType(notif.type),
-                        color: AppColors.primaryTeal,
-                        size: 20,
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            notif.title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            notif.message,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: AppColors.textGrey,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _formatDateTime(notif.createdAt),
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.primaryTeal,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(width: 4),
+                    const Text(
+                      'Notifikasi',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
                   ],
                 ),
-              );
-            },
-          );
-        },
+              ),
+            ),
+
+            // Daftar notifikasi
+            Expanded(
+              child: uid.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Silakan login untuk melihat notifikasi.',
+                        style: TextStyle(color: AppColors.textGrey),
+                      ),
+                    )
+                  : StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('notifications')
+                          .where('userId', isEqualTo: uid)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primaryTeal,
+                            ),
+                          );
+                        }
+
+                        final docs = [...(snapshot.data?.docs ?? [])];
+                        docs.sort((a, b) {
+                          final aMap = a.data() as Map<String, dynamic>?;
+                          final bMap = b.data() as Map<String, dynamic>?;
+                          return _parseDate(bMap?['createdAt'])
+                              .compareTo(_parseDate(aMap?['createdAt']));
+                        });
+
+                        if (docs.isEmpty) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 56,
+                                    color: AppColors.primaryTeal.withValues(
+                                      alpha: 0.45,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Belum ada notifikasi',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'Kabar laporan terkirim dan balasan dari petugas akan muncul di sini.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textGrey,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        return ListView.separated(
+                          physics: const ClampingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                          itemCount: docs.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final doc = docs[index];
+                            final data =
+                                (doc.data() as Map<String, dynamic>?) ?? {};
+                            return _buildNotificationCard(context, doc, data);
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNotificationCard(
+    BuildContext context,
+    DocumentSnapshot doc,
+    Map<String, dynamic> data,
+  ) {
+    final title = (data['title'] ?? 'Notifikasi').toString();
+    final message = (data['message'] ?? data['body'] ?? '').toString();
+    final type = (data['type'] ?? 'report_sent').toString();
+    final status = (data['status'] ?? '').toString();
+    final adminNote = (data['adminNote'] ?? '').toString().trim();
+    final photoUrl =
+        (data['adminPhotoUrl'] ??
+                data['proofImageUrl'] ??
+                data['afterImageUrl'] ??
+                '')
+            .toString()
+            .trim();
+    final isRead = data['isRead'] != false;
+    final createdAt = _parseDate(data['createdAt']);
+
+    final bool isAdminReply =
+        type == 'status_update' || status.isNotEmpty || adminNote.isNotEmpty;
+
+    IconData iconData = Icons.send_rounded;
+    Color iconBg = const Color(0xFFE3F2F0);
+    Color iconColor = AppColors.primaryTeal;
+    Color? badgeBg;
+    Color? badgeText;
+
+    if (isAdminReply) {
+      if (status == 'Diproses') {
+        iconData = Icons.handyman_rounded;
+        iconBg = const Color(0xFFE3F2FD);
+        iconColor = const Color(0xFF1565C0);
+        badgeBg = const Color(0xFFE3F2FD);
+        badgeText = const Color(0xFF1565C0);
+      } else if (status == 'Selesai') {
+        iconData = Icons.check_circle_rounded;
+        iconBg = const Color(0xFFE8F5E9);
+        iconColor = const Color(0xFF2E7D32);
+        badgeBg = const Color(0xFFE8F5E9);
+        badgeText = const Color(0xFF2E7D32);
+      } else {
+        iconData = Icons.update_rounded;
+        iconBg = const Color(0xFFFFF3E0);
+        iconColor = const Color(0xFFE65100);
+        badgeBg = const Color(0xFFFFF3E0);
+        badgeText = const Color(0xFFE65100);
+      }
+    }
+
+    return Material(
+      color: isRead ? Colors.white : const Color(0xFFF3FAF9),
+      borderRadius: BorderRadius.circular(16),
+      elevation: 0.5,
+      shadowColor: Colors.black.withValues(alpha: 0.08),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _markAsRead(doc),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isRead
+                  ? Colors.grey.shade200
+                  : AppColors.primaryTeal.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(iconData, color: iconColor, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                        if (status.isNotEmpty &&
+                            badgeBg != null &&
+                            badgeText != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: badgeText,
+                              ),
+                            ),
+                          ),
+                        if (!isRead) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryTeal,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      message,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: AppColors.textGrey,
+                      ),
+                    ),
+                    if (adminNote.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF6F9F9),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.primaryTeal.withValues(
+                              alpha: 0.16,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          'Catatan Admin: $adminNote',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textDark,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (photoUrl.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                        onTap: () => _showPhotoPreview(context, photoUrl),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                photoUrl,
+                                width: 52,
+                                height: 52,
+                                fit: BoxFit.cover,
+                                cacheWidth: 160,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 52,
+                                  height: 52,
+                                  color: Colors.grey.shade200,
+                                  child: const Icon(
+                                    Icons.broken_image_outlined,
+                                    size: 20,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Foto bukti dari petugas\nKetuk untuk memperbesar',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryTeal,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(
+                      _formatDateTime(createdAt),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark.withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

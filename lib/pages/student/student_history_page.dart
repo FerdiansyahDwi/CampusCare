@@ -31,13 +31,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
 
   String _selectedStatus = 'Semua';
 
-  final List<String> _filters = [
-    'Semua',
-    'Pending',
-    'Diproses',
-    'Selesai',
-    'Ditolak',
-  ];
+  final List<String> _filters = ['Semua', 'Pending', 'Diproses', 'Selesai'];
 
   @override
   void dispose() {
@@ -98,8 +92,6 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return 'Ditangani Teknisi';
       case 'Selesai':
         return 'Selesai diperbaiki';
-      case 'Ditolak':
-        return 'Laporan ditolak';
       default:
         return '-';
     }
@@ -113,8 +105,6 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return const Color(0xFF0053DB);
       case 'Selesai':
         return const Color(0xFF006E2D);
-      case 'Ditolak':
-        return const Color(0xFFBA1A1A);
       default:
         return Colors.grey;
     }
@@ -128,8 +118,6 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return const Color(0xFFDBE1FF);
       case 'Selesai':
         return const Color(0xFFC5FFC8);
-      case 'Ditolak':
-        return const Color(0xFFFFDAD6);
       default:
         return Colors.grey.shade200;
     }
@@ -426,14 +414,18 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) => const StudentProfilePage(),
+                                      builder: (_) =>
+                                          const StudentProfilePage(),
                                     ),
                                   );
                                 },
                             child: const CircleAvatar(
                               radius: 18,
                               backgroundColor: Color(0xFFD1E7E4),
-                              child: Icon(Icons.person, color: Color(0xFF134E4A)),
+                              child: Icon(
+                                Icons.person,
+                                color: Color(0xFF134E4A),
+                              ),
                             ),
                           ),
                         ],
@@ -461,7 +453,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                   ),
                 ),
               ),
-          
+
               // Main content (real-time Firestore)
               Expanded(
                 child: StreamBuilder<List<ReportModel>>(
@@ -474,7 +466,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                         ),
                       );
                     }
-          
+
                     if (snapshot.hasError) {
                       return Center(
                         child: Padding(
@@ -487,7 +479,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                         ),
                       );
                     }
-          
+
                     final currentUid =
                         FirebaseAuth.instance.currentUser?.uid ?? '';
                     final allReports = snapshot.data ?? [];
@@ -495,7 +487,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                         .where((report) => report.userId == currentUid)
                         .toList();
                     final filteredReports = _filterReports(myReports);
-          
+
                     return SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
@@ -527,9 +519,9 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                               ),
                             ],
                           ),
-          
+
                           const SizedBox(height: 20),
-          
+
                           // Filter chips
                           SizedBox(
                             height: 42,
@@ -541,7 +533,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                               itemBuilder: (context, index) {
                                 final filter = _filters[index];
                                 final selected = _selectedStatus == filter;
-          
+
                                 return ChoiceChip(
                                   label: Text(filter),
                                   selected: selected,
@@ -569,9 +561,9 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                               },
                             ),
                           ),
-          
+
                           const SizedBox(height: 20),
-          
+
                           // Report list heading
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -592,9 +584,9 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                               ),
                             ],
                           ),
-          
+
                           const SizedBox(height: 14),
-          
+
                           // Report cards
                           if (filteredReports.isNotEmpty)
                             ...filteredReports.map(_buildReportCard)

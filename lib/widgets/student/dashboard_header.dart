@@ -108,11 +108,17 @@ class DashboardTopBar extends StatelessWidget {
   }
 }
 
-/// Bagian search bar & kartu Scan QR yang ikut ter-scroll di bawah DashboardTopBar.
 class DashboardBannerSection extends StatelessWidget {
   final VoidCallback onScanTap;
+  final TextEditingController? searchController;
+  final ValueChanged<String>? onSearchChanged;
 
-  const DashboardBannerSection({super.key, required this.onScanTap});
+  const DashboardBannerSection({
+    super.key,
+    required this.onScanTap,
+    this.searchController,
+    this.onSearchChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -134,14 +140,56 @@ class DashboardBannerSection extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const TextField(
-              decoration: InputDecoration(
-                icon: Icon(Icons.search, color: AppColors.textGrey),
-                hintText: 'Cari laporan atau ruangan...',
-                hintStyle: TextStyle(color: AppColors.textGrey, fontSize: 14),
-                border: InputBorder.none,
-              ),
-            ),
+            child: searchController != null
+                ? ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: searchController!,
+                    builder: (context, value, _) {
+                      return TextField(
+                        controller: searchController,
+                        onChanged: onSearchChanged,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          icon: const Icon(
+                            Icons.search,
+                            color: AppColors.textGrey,
+                          ),
+                          hintText: 'Cari laporan atau ruangan...',
+                          hintStyle: const TextStyle(
+                            color: AppColors.textGrey,
+                            fontSize: 14,
+                          ),
+                          border: InputBorder.none,
+                          suffixIcon: value.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: AppColors.textGrey,
+                                    size: 19,
+                                  ),
+                                  onPressed: () {
+                                    searchController!.clear();
+                                    onSearchChanged?.call('');
+                                    FocusScope.of(context).unfocus();
+                                  },
+                                )
+                              : null,
+                        ),
+                      );
+                    },
+                  )
+                : TextField(
+                    onChanged: onSearchChanged,
+                    textInputAction: TextInputAction.search,
+                    decoration: const InputDecoration(
+                      icon: Icon(Icons.search, color: AppColors.textGrey),
+                      hintText: 'Cari laporan atau ruangan...',
+                      hintStyle: TextStyle(
+                        color: AppColors.textGrey,
+                        fontSize: 14,
+                      ),
+                      border: InputBorder.none,
+                    ),
+                  ),
           ),
           const SizedBox(height: 18),
           Container(
@@ -218,17 +266,20 @@ class DashboardBannerSection extends StatelessWidget {
   }
 }
 
-/// Wrapper kompatibilitas jika masih dipanggil sebagai satu blok utuh.
 class DashboardHeader extends StatelessWidget {
   final VoidCallback onScanTap;
   final VoidCallback onNotificationTap;
   final VoidCallback? onProfileTap;
+  final TextEditingController? searchController;
+  final ValueChanged<String>? onSearchChanged;
 
   const DashboardHeader({
     super.key,
     required this.onScanTap,
     required this.onNotificationTap,
     this.onProfileTap,
+    this.searchController,
+    this.onSearchChanged,
   });
 
   @override
@@ -240,7 +291,11 @@ class DashboardHeader extends StatelessWidget {
           onNotificationTap: onNotificationTap,
           onProfileTap: onProfileTap,
         ),
-        DashboardBannerSection(onScanTap: onScanTap),
+        DashboardBannerSection(
+          onScanTap: onScanTap,
+          searchController: searchController,
+          onSearchChanged: onSearchChanged,
+        ),
       ],
     );
   }

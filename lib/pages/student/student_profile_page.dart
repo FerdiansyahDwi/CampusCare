@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/app_colors.dart';
+import '../../widgets/campus_pattern_background.dart';
 import '../auth/login_page.dart';
 
 class StudentProfilePage extends StatefulWidget {
@@ -179,26 +180,28 @@ class _StudentProfilePageState extends State<StudentProfilePage> {
   Widget build(BuildContext context) {
     final uid = _user?.uid;
     if (uid == null) {
-      return const Center(child: Text('Pengguna belum login'));
+      return const CampusPatternBackground(
+        child: Center(child: Text('Pengguna belum login')),
+      );
     }
 
-    return StreamBuilder<DocumentSnapshot>(
-      stream: _usersRef.doc(uid).snapshots(),
-      builder: (context, snapshot) {
-        final data = snapshot.data?.data() as Map<String, dynamic>?;
-        final name = (data?['name'] as String?)?.trim().isNotEmpty == true
-            ? data!['name'] as String
-            : (_user?.displayName ?? 'Mahasiswa');
-        final nim = (data?['nim'] as String?)?.trim() ?? '';
-        final email = (data?['email'] as String?)?.trim().isNotEmpty == true
-            ? data!['email'] as String
-            : (_user?.email ?? '-');
-        final photoUrl = _user?.photoURL;
+    return CampusPatternBackground(
+      child: StreamBuilder<DocumentSnapshot>(
+        stream: _usersRef.doc(uid).snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data() as Map<String, dynamic>?;
+          final name = (data?['name'] as String?)?.trim().isNotEmpty == true
+              ? data!['name'] as String
+              : (_user?.displayName ?? 'Mahasiswa');
+          final nim = (data?['nim'] as String?)?.trim() ?? '';
+          final email = (data?['email'] as String?)?.trim().isNotEmpty == true
+              ? data!['email'] as String
+              : (_user?.email ?? '-');
+          final photoUrl = _user?.photoURL;
 
-        return SingleChildScrollView(
-          child: Column(
+          return Column(
             children: [
-              // Header Teal + Avatar
+              // Header Teal + Avatar (tetap di atas, tidak ikut turun saat scroll)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -261,96 +264,99 @@ class _StudentProfilePageState extends State<StudentProfilePage> {
                 ),
               ),
 
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    // Kartu Informasi Akun
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.cardWhite,
-                        borderRadius: BorderRadius.circular(18),
+              Expanded(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      // Kartu Informasi Akun
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardWhite,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Column(
+                          children: [
+                            _infoTile(
+                              Icons.person_outline_rounded,
+                              'Nama Lengkap',
+                              name,
+                            ),
+                            const Divider(height: 24),
+                            _infoTile(
+                              Icons.badge_outlined,
+                              'NIM',
+                              nim.isNotEmpty ? nim : 'Belum diatur',
+                            ),
+                            const Divider(height: 24),
+                            _infoTile(
+                              Icons.email_outlined,
+                              'Email Google',
+                              email,
+                            ),
+                          ],
+                        ),
                       ),
-                      child: Column(
-                        children: [
-                          _infoTile(
-                            Icons.person_outline_rounded,
-                            'Nama Lengkap',
-                            name,
-                          ),
-                          const Divider(height: 24),
-                          _infoTile(
-                            Icons.badge_outlined,
-                            'NIM',
-                            nim.isNotEmpty ? nim : 'Belum diatur',
-                          ),
-                          const Divider(height: 24),
-                          _infoTile(
-                            Icons.email_outlined,
-                            'Email Google',
-                            email,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                    // Tombol Ganti Nama & NIM
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _showEditProfileDialog(name, nim),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryTeal,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                      // Tombol Ganti Nama & NIM
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _showEditProfileDialog(name, nim),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryTeal,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                        ),
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text(
-                          'Ganti Nama & NIM',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text(
+                            'Ganti Nama & NIM',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 12),
 
-                    // Tombol Logout
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: OutlinedButton.icon(
-                        onPressed: _logout,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.redAccent,
-                          side: const BorderSide(color: Colors.redAccent),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                      // Tombol Logout
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton.icon(
+                          onPressed: _logout,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                            side: const BorderSide(color: Colors.redAccent),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                        ),
-                        icon: const Icon(Icons.logout_rounded),
-                        label: const Text(
-                          'Logout',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
+                          icon: const Icon(Icons.logout_rounded),
+                          label: const Text(
+                            'Logout',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

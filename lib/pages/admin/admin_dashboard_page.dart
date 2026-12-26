@@ -7,6 +7,7 @@ import '../../services/report_service.dart';
 import 'admin_info_page.dart';
 import 'admin_profile_page.dart';
 import 'admin_report_detail_page.dart';
+import '../../widgets/campus_pattern_background.dart';
 
 class AdminDashboardPage extends StatefulWidget {
   final VoidCallback? onProfileTap;
@@ -59,82 +60,84 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: StreamBuilder<List<ReportModel>>(
-        stream: _reportsStream,
-        builder: (context, snapshot) {
-          final allReports = snapshot.data ?? [];
-
-          // Hitung ringkasan jumlah status secara real-time
-          final pendingCount = allReports
-              .where((r) => r.status == 'Pending')
-              .length;
-          final progressCount = allReports
-              .where((r) => r.status == 'Diproses')
-              .length;
-          final doneCount = allReports
-              .where((r) => r.status == 'Selesai')
-              .length;
-
-          // Filter daftar laporan sesuai chip yang dipilih
-          final filteredReports = _selectedFilter == 'Semua'
-              ? allReports
-              : allReports.where((r) => r.status == _selectedFilter).toList();
-
-          return Column(
-            children: [
-              _buildTopHeader(
-                pendingCount: pendingCount,
-                progressCount: progressCount,
-                doneCount: doneCount,
-              ),
-              Expanded(
-                child: snapshot.connectionState == ConnectionState.waiting
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.primaryTeal,
-                        ),
-                      )
-                    : ListView(
-                        physics: const BouncingScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
-                        children: [
-                          _buildFilterTabs(),
-                          const SizedBox(height: 18),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Laporan Masuk',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textDark,
-                                ),
-                              ),
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 220),
-                                child: Text(
-                                  '${filteredReports.length} laporan',
-                                  key: ValueKey<int>(filteredReports.length),
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppColors.textGrey,
+      body: CampusPatternBackground(
+        child: StreamBuilder<List<ReportModel>>(
+          stream: _reportsStream,
+          builder: (context, snapshot) {
+            final allReports = snapshot.data ?? [];
+        
+            // Hitung ringkasan jumlah status secara real-time
+            final pendingCount = allReports
+                .where((r) => r.status == 'Pending')
+                .length;
+            final progressCount = allReports
+                .where((r) => r.status == 'Diproses')
+                .length;
+            final doneCount = allReports
+                .where((r) => r.status == 'Selesai')
+                .length;
+        
+            // Filter daftar laporan sesuai chip yang dipilih
+            final filteredReports = _selectedFilter == 'Semua'
+                ? allReports
+                : allReports.where((r) => r.status == _selectedFilter).toList();
+        
+            return Column(
+              children: [
+                _buildTopHeader(
+                  pendingCount: pendingCount,
+                  progressCount: progressCount,
+                  doneCount: doneCount,
+                ),
+                Expanded(
+                  child: snapshot.connectionState == ConnectionState.waiting
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.primaryTeal,
+                          ),
+                        )
+                      : ListView(
+                          physics: const BouncingScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
+                          children: [
+                            _buildFilterTabs(),
+                            const SizedBox(height: 18),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Laporan Masuk',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textDark,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          if (filteredReports.isEmpty)
-                            _buildEmptyState()
-                          else
-                            ...filteredReports.map(_buildReportCard),
-                        ],
-                      ),
-              ),
-            ],
-          );
-        },
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  child: Text(
+                                    '${filteredReports.length} laporan',
+                                    key: ValueKey<int>(filteredReports.length),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.textGrey,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (filteredReports.isEmpty)
+                              _buildEmptyState()
+                            else
+                              ...filteredReports.map(_buildReportCard),
+                          ],
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

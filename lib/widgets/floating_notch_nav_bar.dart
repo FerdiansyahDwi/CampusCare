@@ -4,6 +4,114 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// Pilihan tema warna bar:
+/// - [FloatingNotchVariant.deepTeal]  : Hijau sesuai header CampusCare (#134E4A)
+/// - [FloatingNotchVariant.darkGray]  : Abu gelap netral (cool charcoal)
+/// - [FloatingNotchVariant.lightGray] : Abu terang netral (cool mist)
+enum FloatingNotchVariant { deepTeal, darkGray, lightGray }
+
+class _NotchPalette {
+  final Color barColorTop;
+  final Color barColorMiddle;
+  final Color barColorBottom;
+  final Color outerBorderColor;
+  final Color stitchColor;
+  final Color activeButtonTopColor;
+  final Color activeButtonBottomColor;
+  final Color activeIconColor;
+  final Color inactiveIconColor;
+  final Color activeLabelColor;
+  final Color notchTintColor;
+  final double notchTintAlpha;
+  final double highlightArcAlpha;
+  final double innerRimAlpha;
+  final Color buttonShadowColor;
+  final Color barShadowColor;
+
+  const _NotchPalette({
+    required this.barColorTop,
+    required this.barColorMiddle,
+    required this.barColorBottom,
+    required this.outerBorderColor,
+    required this.stitchColor,
+    required this.activeButtonTopColor,
+    required this.activeButtonBottomColor,
+    required this.activeIconColor,
+    required this.inactiveIconColor,
+    required this.activeLabelColor,
+    required this.notchTintColor,
+    required this.notchTintAlpha,
+    required this.highlightArcAlpha,
+    required this.innerRimAlpha,
+    required this.buttonShadowColor,
+    required this.barShadowColor,
+  });
+
+  factory _NotchPalette.fromVariant(FloatingNotchVariant variant) {
+    switch (variant) {
+      case FloatingNotchVariant.deepTeal:
+        return const _NotchPalette(
+          barColorTop: Color(0xFF175B56),
+          barColorMiddle: Color(0xFF134E4A), // Sama persis dengan header
+          barColorBottom: Color(0xFF0D3835),
+          outerBorderColor: Color(0xFF0A2E2B),
+          stitchColor: Color(0x5CCFE8E5),
+          activeButtonTopColor: Color(0xFF229489),
+          activeButtonBottomColor: Color(0xFF0F5B54),
+          activeIconColor: Colors.white,
+          inactiveIconColor: Color(0xFFB9D5D2),
+          activeLabelColor: Color(0xFFF0FDFA),
+          notchTintColor: Color(0xFF5EEAD4),
+          notchTintAlpha: 0.14,
+          highlightArcAlpha: 0.055,
+          innerRimAlpha: 0.18,
+          buttonShadowColor: Color(0x66072220),
+          barShadowColor: Color(0x4D082422),
+        );
+
+      case FloatingNotchVariant.darkGray:
+        return const _NotchPalette(
+          barColorTop: Color(0xFF4A545B),
+          barColorMiddle: Color(0xFF3A4349),
+          barColorBottom: Color(0xFF2C3338),
+          outerBorderColor: Color(0xFF22282C),
+          stitchColor: Color(0x94C8D0D5),
+          activeButtonTopColor: Color(0xFF23968B),
+          activeButtonBottomColor: Color(0xFF0F5E57),
+          activeIconColor: Colors.white,
+          inactiveIconColor: Color(0xFFBAC4CA),
+          activeLabelColor: Color(0xFFF1F5F7),
+          notchTintColor: Color(0xFF2DD4BF),
+          notchTintAlpha: 0.14,
+          highlightArcAlpha: 0.055,
+          innerRimAlpha: 0.14,
+          buttonShadowColor: Color(0x5A0A2624),
+          barShadowColor: Color(0x4711181C),
+        );
+
+      case FloatingNotchVariant.lightGray:
+        return const _NotchPalette(
+          barColorTop: Color(0xFFEDF0F2),
+          barColorMiddle: Color(0xFFDFE5E9),
+          barColorBottom: Color(0xFFD0D7DC),
+          outerBorderColor: Color(0xFFB8C2C8),
+          stitchColor: Color(0xC27B878F),
+          activeButtonTopColor: Color(0xFF1E847B),
+          activeButtonBottomColor: Color(0xFF0E4A45),
+          activeIconColor: Colors.white,
+          inactiveIconColor: Color(0xFF5A646B),
+          activeLabelColor: Color(0xFF134E4A),
+          notchTintColor: Color(0xFF134E4A),
+          notchTintAlpha: 0.075,
+          highlightArcAlpha: 0.36,
+          innerRimAlpha: 0.68,
+          buttonShadowColor: Color(0x520E4A45),
+          barShadowColor: Color(0x361C262B),
+        );
+    }
+  }
+}
+
 class FloatingNotchItem {
   final IconData icon;
   final IconData activeIcon;
@@ -20,20 +128,7 @@ class FloatingNotchNavBar extends StatefulWidget {
   final List<FloatingNotchItem> items;
   final int selectedIndex;
   final ValueChanged<int> onItemSelected;
-
-  // Palet warm felt / cream linen agar hidup & tidak menyatu dengan halaman putih
-  final Color barColorTop;
-  final Color barColorMiddle;
-  final Color barColorBottom;
-  final Color outerBorderColor;
-  final Color stitchColor;
-  final Color activeButtonTopColor;
-  final Color activeButtonBottomColor;
-  final Color activeIconColor;
-  final Color inactiveIconColor;
-  final Color activeLabelColor;
-  final Color notchTintColor;
-  final Color shadowColor;
+  final FloatingNotchVariant variant;
 
   final double barHeight;
   final double buttonSize;
@@ -50,18 +145,7 @@ class FloatingNotchNavBar extends StatefulWidget {
     required this.items,
     required this.selectedIndex,
     required this.onItemSelected,
-    this.barColorTop = const Color(0xFFFBF8F2),
-    this.barColorMiddle = const Color(0xFFF2ECE0),
-    this.barColorBottom = const Color(0xFFE5DDD0),
-    this.outerBorderColor = const Color(0xFFCFC5B4),
-    this.stitchColor = const Color(0xFF9C9282),
-    this.activeButtonTopColor = const Color(0xFF1E847B),
-    this.activeButtonBottomColor = const Color(0xFF0E4A45),
-    this.activeIconColor = Colors.white,
-    this.inactiveIconColor = const Color(0xFF706A5F),
-    this.activeLabelColor = const Color(0xFF134E4A),
-    this.notchTintColor = const Color(0xFF134E4A),
-    this.shadowColor = const Color(0x36241F17),
+    this.variant = FloatingNotchVariant.deepTeal,
     this.barHeight = 58,
     this.buttonSize = 40,
     this.notchGap = 4.0,
@@ -86,9 +170,7 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
   late int _fromIconIndex;
   late int _lastSelectedIndex;
 
-  // 0.0 = titik tengah tombol tepat di tepi atas bar (50% di luar, 50% di dalam)
   static const double _restingCenterDy = 0.0;
-  // Ruang transparan di atas bar agar lompatan tinggi tidak terpotong (tembus sentuhan)
   static const double _topOffset = 60.0;
 
   @override
@@ -140,6 +222,7 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
 
   @override
   Widget build(BuildContext context) {
+    final palette = _NotchPalette.fromVariant(widget.variant);
     final buttonRadius = widget.buttonSize / 2;
     final activeIconSize = (widget.buttonSize * 0.48).clamp(18.0, 21.0);
 
@@ -171,7 +254,6 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                     final notchCenterX = centerXForIndex(posIndex);
 
                     final jumpDistance = (_toIndex - _fromIndex).abs();
-                    // Lompatan lebih tinggi & terasa lebih hidup
                     final maxHopHeight = (20.0 + jumpDistance * 6.5).clamp(
                       22.0,
                       35.0,
@@ -222,10 +304,11 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                     return Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        // 1. Body bar warm cream dengan cekungan & garis jahitan
                         Positioned.fill(
                           child: CustomPaint(
                             painter: _FloatingNotchBarPainter(
+                              variant: widget.variant,
+                              palette: palette,
                               notchCenterX: notchCenterX,
                               topOffset: _topOffset,
                               barHeight: widget.barHeight,
@@ -235,19 +318,10 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                               shoulderRadius: widget.shoulderRadius,
                               cornerRadius: widget.cornerRadius,
                               stitchInset: widget.stitchInset,
-                              barColorTop: widget.barColorTop,
-                              barColorMiddle: widget.barColorMiddle,
-                              barColorBottom: widget.barColorBottom,
-                              outerBorderColor: widget.outerBorderColor,
-                              stitchColor: widget.stitchColor,
-                              notchTintColor: widget.notchTintColor,
-                              shadowColor: widget.shadowColor,
                               showDashedBorder: widget.showDashedBorder,
                             ),
                           ),
                         ),
-
-                        // 2. Slot ikon tidak aktif, label aktif & area sentuh (full height bar!)
                         Positioned(
                           left: innerPad,
                           right: innerPad,
@@ -279,7 +353,6 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      // Ikon tidak aktif di tengah vertikal bar
                                       Center(
                                         child: Opacity(
                                           opacity: inactiveOpacity,
@@ -288,13 +361,11 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                             child: Icon(
                                               item.icon,
                                               size: 21,
-                                              color: widget.inactiveIconColor,
+                                              color: palette.inactiveIconColor,
                                             ),
                                           ),
                                         ),
                                       ),
-
-                                      // Label aktif tepat di bawah jahitan notch (jauh dari tombol)
                                       if (isSelected)
                                         Positioned(
                                           bottom: 9.0,
@@ -318,7 +389,7 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                                   fontWeight: FontWeight.w800,
                                                   letterSpacing: 0.55,
                                                   color:
-                                                      widget.activeLabelColor,
+                                                      palette.activeLabelColor,
                                                 ),
                                               ),
                                             ),
@@ -331,8 +402,6 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                             }),
                           ),
                         ),
-
-                        // 3. Tombol lingkaran aktif (50% luar / 50% dalam + jahitan melingkar)
                         Positioned(
                           left: notchCenterX - buttonRadius,
                           top: buttonCenterY - buttonRadius,
@@ -349,14 +418,13 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                     colors: [
-                                      widget.activeButtonTopColor,
-                                      widget.activeButtonBottomColor,
+                                      palette.activeButtonTopColor,
+                                      palette.activeButtonBottomColor,
                                     ],
                                   ),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: widget.activeButtonBottomColor
-                                          .withValues(alpha: 0.34),
+                                      color: palette.buttonShadowColor,
                                       blurRadius: 9,
                                       offset: const Offset(0, 5),
                                     ),
@@ -373,7 +441,7 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                         ),
                                         painter: _DashedCirclePainter(
                                           color: Colors.white.withValues(
-                                            alpha: 0.52,
+                                            alpha: 0.55,
                                           ),
                                         ),
                                       ),
@@ -385,7 +453,7 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
                                           widget
                                               .items[activeIconIdx]
                                               .activeIcon,
-                                          color: widget.activeIconColor,
+                                          color: palette.activeIconColor,
                                           size: activeIconSize,
                                         ),
                                       ),
@@ -410,6 +478,8 @@ class _FloatingNotchNavBarState extends State<FloatingNotchNavBar>
 }
 
 class _FloatingNotchBarPainter extends CustomPainter {
+  final FloatingNotchVariant variant;
+  final _NotchPalette palette;
   final double notchCenterX;
   final double topOffset;
   final double barHeight;
@@ -419,16 +489,11 @@ class _FloatingNotchBarPainter extends CustomPainter {
   final double shoulderRadius;
   final double cornerRadius;
   final double stitchInset;
-  final Color barColorTop;
-  final Color barColorMiddle;
-  final Color barColorBottom;
-  final Color outerBorderColor;
-  final Color stitchColor;
-  final Color notchTintColor;
-  final Color shadowColor;
   final bool showDashedBorder;
 
   _FloatingNotchBarPainter({
+    required this.variant,
+    required this.palette,
     required this.notchCenterX,
     required this.topOffset,
     required this.barHeight,
@@ -438,13 +503,6 @@ class _FloatingNotchBarPainter extends CustomPainter {
     required this.shoulderRadius,
     required this.cornerRadius,
     required this.stitchInset,
-    required this.barColorTop,
-    required this.barColorMiddle,
-    required this.barColorBottom,
-    required this.outerBorderColor,
-    required this.stitchColor,
-    required this.notchTintColor,
-    required this.shadowColor,
     required this.showDashedBorder,
   });
 
@@ -461,7 +519,6 @@ class _FloatingNotchBarPainter extends CustomPainter {
     final safeCr = cr.clamp(2.0, (bottom - top) / 2);
     final safeS = math.max(1.5, s);
 
-    // Titik singgung G1 antara bahu cembung dan cekungan setengah lingkaran
     final dist = r + safeS;
     final vDelta = safeS - dy;
     final filletDx = math.sqrt(math.max(0.0, dist * dist - vDelta * vDelta));
@@ -579,26 +636,26 @@ class _FloatingNotchBarPainter extends CustomPainter {
       dy: restingCenterDy,
     );
 
-    // 1. Bayangan hardware-accelerated agar bar terangkat jelas dari halaman putih
-    canvas.drawShadow(outerPath, shadowColor, 7.5, false);
+    canvas.drawShadow(outerPath, palette.barShadowColor, 7.5, false);
 
-    // 2. Gradasi krem hangat (gaya felt/linen card)
     final bgPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [barColorTop, barColorMiddle, barColorBottom],
+        colors: [
+          palette.barColorTop,
+          palette.barColorMiddle,
+          palette.barColorBottom,
+        ],
         stops: const [0.0, 0.55, 1.0],
       ).createShader(barRect);
     canvas.drawPath(outerPath, bgPaint);
 
-    // 3. Aksen kedalaman ringan di dalam bar
     canvas.save();
     canvas.clipPath(outerPath);
 
-    // Kilau lembut di area tepi kiri & kanan agar permukaan tidak flat
     final highlightArcPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.34)
+      ..color = Colors.white.withValues(alpha: palette.highlightArcAlpha)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(
       Offset(size.width * 0.14, top - barHeight * 0.35),
@@ -611,22 +668,20 @@ class _FloatingNotchBarPainter extends CustomPainter {
       highlightArcPaint,
     );
 
-    // Efek bayangan cekungan halus tepat di bawah tombol aktif
     final tintCenter = Offset(notchCenterX, top + barHeight * 0.36);
     final tintPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          notchTintColor.withValues(alpha: 0.085),
-          notchTintColor.withValues(alpha: 0.0),
+          palette.notchTintColor.withValues(alpha: palette.notchTintAlpha),
+          palette.notchTintColor.withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromCircle(center: tintCenter, radius: 46));
     canvas.drawCircle(tintCenter, 46, tintPaint);
 
-    // Bevel tipis terang di sisi atas untuk kesan tebal seperti bahan felt
     final innerRimPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.65)
+      ..color = Colors.white.withValues(alpha: palette.innerRimAlpha)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+      ..strokeWidth = 1.8;
     canvas.save();
     canvas.translate(0, 1.2);
     canvas.drawPath(outerPath, innerRimPaint);
@@ -634,14 +689,12 @@ class _FloatingNotchBarPainter extends CustomPainter {
 
     canvas.restore();
 
-    // 4. Garis tepi luar lembut agar tidak menyatu dengan background halaman
     final borderPaint = Paint()
-      ..color = outerBorderColor
+      ..color = palette.outerBorderColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     canvas.drawPath(outerPath, borderPaint);
 
-    // 5. Garis jahitan putus-putus sejajar persis mengikuti lengkungan notch
     if (showDashedBorder) {
       final inset = stitchInset.clamp(2.0, 6.0);
       final stitchPath = _buildRoundedNotchPath(
@@ -656,7 +709,7 @@ class _FloatingNotchBarPainter extends CustomPainter {
       );
 
       final stitchPaint = Paint()
-        ..color = stitchColor.withValues(alpha: 0.72)
+        ..color = palette.stitchColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
         ..strokeCap = StrokeCap.round;
@@ -667,18 +720,15 @@ class _FloatingNotchBarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FloatingNotchBarPainter oldDelegate) {
-    return oldDelegate.notchCenterX != notchCenterX ||
+    return oldDelegate.variant != variant ||
+        oldDelegate.notchCenterX != notchCenterX ||
         oldDelegate.barHeight != barHeight ||
         oldDelegate.buttonRadius != buttonRadius ||
         oldDelegate.notchGap != notchGap ||
         oldDelegate.cornerRadius != cornerRadius ||
         oldDelegate.shoulderRadius != shoulderRadius ||
         oldDelegate.stitchInset != stitchInset ||
-        oldDelegate.barColorTop != barColorTop ||
-        oldDelegate.outerBorderColor != outerBorderColor ||
-        oldDelegate.stitchColor != stitchColor ||
-        oldDelegate.showDashedBorder != showDashedBorder ||
-        oldDelegate.shadowColor != shadowColor;
+        oldDelegate.showDashedBorder != showDashedBorder;
   }
 }
 

@@ -1,17 +1,35 @@
 import 'package:flutter/material.dart';
+
 import '../../core/app_colors.dart';
 import '../../services/info_service.dart';
+import '../../widgets/campus_pattern_background.dart';
 
 class CampusInfoPage extends StatelessWidget {
   const CampusInfoPage({super.key});
 
   String _formatDateTime(DateTime date) {
     const days = [
-      'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
     ];
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final dayName = days[date.weekday - 1];
     final d = date.day.toString().padLeft(2, '0');
@@ -26,9 +44,8 @@ class CampusInfoPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final infoService = InfoService();
 
-    return SingleChildScrollView(
+    return CampusPatternBackground(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: double.infinity,
@@ -62,128 +79,144 @@ class CampusInfoPage extends StatelessWidget {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Info Perawatan (Maintenance)',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Info Perawatan (Maintenance)',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textDark,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                StreamBuilder<List<CampusInfoModel>>(
-                  stream: infoService.streamInfos(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(
-                            color: AppColors.primaryTeal,
-                          ),
-                        ),
-                      );
-                    }
-
-                    final infos = snapshot.data ?? [];
-                    if (infos.isEmpty) {
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.cardWhite,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Text(
-                          'Belum ada pengumuman atau info perawatan terbaru.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textGrey,
-                          ),
-                        ),
-                      );
-                    }
-
-                    return Column(
-                      children: infos.map((info) {
-                        return Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.shade50,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.amber.shade300),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Icon(
-                                Icons.campaign_outlined,
-                                color: Colors.amber,
-                                size: 24,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      info.title,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13.5,
-                                        color: AppColors.textDark,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      info.content,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textGrey,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      '${info.author} • ${_formatDateTime(info.createdAt)}',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.amber.shade900,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                  const SizedBox(height: 10),
+                  StreamBuilder<List<CampusInfoModel>>(
+                    stream: infoService.streamInfos(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: CircularProgressIndicator(
+                              color: AppColors.primaryTeal,
+                            ),
                           ),
                         );
-                      }).toList(),
-                    );
-                  },
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'Cara Melaporkan Kerusakan',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textDark,
+                      }
+
+                      final infos = snapshot.data ?? [];
+                      if (infos.isEmpty) {
+                        return Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardWhite,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Text(
+                            'Belum ada pengumuman atau info perawatan terbaru.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textGrey,
+                            ),
+                          ),
+                        );
+                      }
+
+                      return Column(
+                        children: infos.map((info) {
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.shade50,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.amber.shade300),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.campaign_outlined,
+                                  color: Colors.amber,
+                                  size: 24,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        info.title,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5,
+                                          color: AppColors.textDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        info.content,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textGrey,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        '${info.author} • ${_formatDateTime(info.createdAt)}',
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.amber.shade900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 10),
-                _stepCard('1', 'Scan QR Ruangan', 'Arahkan kamera ke stiker QR di pintu/dinding kelas.'),
-                const SizedBox(height: 10),
-                _stepCard('2', 'Foto & Deskripsi', 'Ambil foto fasilitas rusak dan tulis keluhan singkat.'),
-                const SizedBox(height: 10),
-                _stepCard('3', 'Pantau Progres', 'Cek status perbaikan hingga muncul foto bukti selesai.'),
-              ],
+                  const SizedBox(height: 22),
+                  const Text(
+                    'Cara Melaporkan Kerusakan',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _stepCard(
+                    '1',
+                    'Scan QR Ruangan',
+                    'Arahkan kamera ke stiker QR di pintu/dinding kelas.',
+                  ),
+                  const SizedBox(height: 10),
+                  _stepCard(
+                    '2',
+                    'Foto & Deskripsi',
+                    'Ambil foto fasilitas rusak dan tulis keluhan singkat.',
+                  ),
+                  const SizedBox(height: 10),
+                  _stepCard(
+                    '3',
+                    'Pantau Progres',
+                    'Cek status perbaikan hingga muncul foto bukti selesai.',
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -228,7 +261,10 @@ class CampusInfoPage extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textGrey,
+                  ),
                 ),
               ],
             ),

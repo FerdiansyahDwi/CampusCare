@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_pattern_background.dart';
 import '../../widgets/smooth_tab_view.dart';
 import '../../widgets/student/dashboard_header.dart';
 import '../../widgets/student/facility_category_grid.dart';
@@ -26,6 +28,7 @@ class StudentDashboardPage extends StatefulWidget {
 
 class _StudentDashboardPageState extends State<StudentDashboardPage> {
   final _reportService = ReportService();
+  final ValueNotifier<bool> _isHeaderScrolled = ValueNotifier<bool>(false);
   late final String _uid;
   late final Stream<List<ReportModel>> _reportsStream;
   late final List<Widget> _pages;
@@ -42,6 +45,12 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
       const CampusInfoPage(),
       const StudentProfilePage(),
     ];
+  }
+
+  @override
+  void dispose() {
+    _isHeaderScrolled.dispose();
+    super.dispose();
   }
 
   void _selectTab(int index) {
@@ -90,63 +99,95 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
   }
 
   Widget _buildHomeBody() {
-    return StreamBuilder<List<ReportModel>>(
-      stream: _reportsStream,
-      builder: (context, snapshot) {
-        final reports = snapshot.data ?? [];
-
-        final mappedReports = reports.map((r) {
-          return {
-            'room': '${r.roomName} • ${r.roomCode}',
-            'title': r.title,
-            'category': r.category,
-            'date': _formatDate(r.createdAt),
-            'status': r.status,
-            'imageUrl': r.imageUrl,
-          };
-        }).toList();
-
-        return SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DashboardHeader(
-                onScanTap: _openQrScanner,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+      ),
+      child: Column(
+        children: [
+          // Bar atas menempel hijau (tidak ikut turun saat scroll/overscroll)
+          ValueListenableBuilder<bool>(
+            valueListenable: _isHeaderScrolled,
+            builder: (context, isScrolled, _) {
+              return DashboardTopBar(
                 onNotificationTap: _openNotifications,
                 onProfileTap: () => _selectTab(3),
-              ),
-              const SizedBox(height: 20),
-              const FacilityCategoryGrid(),
-              const SizedBox(height: 20),
-              if (snapshot.connectionState == ConnectionState.waiting)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: CircularProgressIndicator(
-                      color: AppColors.primaryTeal,
-                    ),
-                  ),
-                )
-              else
-                RecentReportsSection(
-                  reports: mappedReports,
-                  onReportTap: (index) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ReportDetailPage(report: reports[index]),
-                      ),
-                    );
-                  },
-                ),
-              // Jarak aman agar laporan terbawah tidak tertutup floating navbar
-              const SizedBox(height: 112),
-            ],
+                showBorder: isScrolled,
+              );
+            },
           ),
-        );
-      },
+          // Konten scroll di atas background putih bercorak hijau tipis
+          Expanded(
+            child: CampusPatternBackground(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification.metrics.axis == Axis.vertical) {
+                    final scrolled = notification.metrics.pixels > 4;
+                    if (scrolled != _isHeaderScrolled.value) {
+                      _isHeaderScrolled.value = scrolled;
+                    }
+                  }
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DashboardBannerSection(onScanTap: _openQrScanner),
+                      const SizedBox(height: 20),
+                      const FacilityCategoryGrid(),
+                      const SizedBox(height: 20),
+                      StreamBuilder<List<ReportModel>>(
+                        stream: _reportsStream,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: CircularProgressIndicator(
+                                  color: AppColors.primaryTeal,
+                                ),
+                              ),
+                            );
+                          }
+
+                          final reports = snapshot.data ?? [];
+                          final mappedReports = reports.map((r) {
+                            return {
+                              'room': '${r.roomName} • ${r.roomCode}',
+                              'title': r.title,
+                              'category': r.category,
+                              'date': _formatDate(r.createdAt),
+                              'status': r.status,
+                              'imageUrl': r.imageUrl,
+                            };
+                          }).toList();
+
+                          return RecentReportsSection(
+                            reports: mappedReports,
+                            onReportTap: (index) {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      ReportDetailPage(report: reports[index]),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 112),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

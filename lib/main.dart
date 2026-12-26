@@ -13,10 +13,12 @@ import 'services/notification_service.dart';
 import 'services/user_service.dart';
 import 'widgets/campus_care_loader.dart';
 import 'widgets/campus_refresh_wrapper.dart';
+import 'services/offline_report_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await OfflineReportService.instance.init();
   await NotificationService().initLocalNotifications();
   runApp(const CampusCareApp());
 }

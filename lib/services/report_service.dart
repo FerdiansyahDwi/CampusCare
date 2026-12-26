@@ -1,24 +1,77 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/report_model.dart';
+import 'offline_report_service.dart';
 
 class ReportService {
   final CollectionReference _reportsRef = FirebaseFirestore.instance.collection(
     'reports',
   );
 
-  // 1. STREAM MAHASISWA: Ambil laporan milik user tertentu secara real-time
+  // 1. STREAM MAHASISWA: Gabungan laporan Firestore + antrean offline SQLite
   Stream<List<ReportModel>> streamUserReports(String userId) {
-    return _reportsRef.where('userId', isEqualTo: userId).snapshots().map((
-      snapshot,
-    ) {
-      final list = snapshot.docs
-          .map((doc) => ReportModel.fromFirestore(doc))
-          .toList();
-      // Urutkan dari yang paling baru di sisi Dart (tanpa butuh composite index manual)
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return list;
-    });
+    if (userId.isEmpty) return Stream.value(const []);
+
+    late final StreamController<List<ReportModel>> controller;
+    StreamSubscription<QuerySnapshot>? remoteSub;
+    StreamSubscription<List<ReportModel>>? localSub;
+    List<ReportModel> remoteList = const [];
+    List<ReportModel> localList = const [];
+    bool hasRemote = false;
+    bool hasLocal = false;
+
+    void emitMerged() {
+      if (controller.isClosed || (!hasRemote && !hasLocal)) return;
+      final localIds = localList.map((e) => e.id).toSet();
+      final filteredRemote = remoteList.where((r) => !localIds.contains(r.id));
+      final merged = <ReportModel>[...localList, ...filteredRemote];
+      merged.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      controller.add(merged);
+    }
+
+    controller = StreamController<List<ReportModel>>(
+      onListen: () {
+        remoteSub = _reportsRef
+            .where('userId', isEqualTo: userId)
+            .snapshots()
+            .listen(
+              (snapshot) {
+                remoteList = snapshot.docs
+                    .map((doc) => ReportModel.fromFirestore(doc))
+                    .toList();
+                hasRemote = true;
+                emitMerged();
+              },
+              onError: (_, _) {
+                // Tetap hidupkan stream agar antrean lokal tetap tampil saat offline
+                hasRemote = true;
+                emitMerged();
+              },
+            );
+
+        localSub = OfflineReportService.instance
+            .watchPendingReports(userId)
+            .listen(
+              (items) {
+                localList = items;
+                hasLocal = true;
+                emitMerged();
+              },
+              onError: (_, _) {
+                hasLocal = true;
+                emitMerged();
+              },
+            );
+      },
+      onCancel: () async {
+        await remoteSub?.cancel();
+        await localSub?.cancel();
+      },
+    );
+
+    return controller.stream;
   }
 
   // 2. STREAM ADMIN: Ambil semua laporan masuk dari seluruh mahasiswa
@@ -39,6 +92,14 @@ class ReportService {
     return docRef.id;
   }
 
+  // 3b. CREATE IDEMPOTENT: Simpan dengan Document ID tertentu (anti duplikat sync)
+  Future<void> createReportWithId(String reportId, ReportModel report) async {
+    await _reportsRef.doc(reportId).set(report.toMap());
+  }
+
+  // Generate ID Firestore secara lokal (tanpa butuh internet)
+  String generateReportId() => _reportsRef.doc().id;
+
   // Ambil satu laporan berdasarkan ID (untuk navigasi dari notifikasi)
   Future<ReportModel?> getReportById(String reportId) async {
     final cleanId = reportId.trim();
@@ -49,9 +110,17 @@ class ReportService {
     return ReportModel.fromFirestore(doc);
   }
 
-  // 4. UPDATE MAHASISWA: Edit deskripsi keluhan (hanya saat status masih 'Pending')
-  Future<void> updateReportDescription(String reportId, String newTitle) async {
-    await _reportsRef.doc(reportId).update({'title': newTitle.trim()});
+  // 4. UPDATE MAHASISWA: Edit deskripsi &/atau foto keluhan (khusus status 'Pending')
+  Future<void> updateReport({
+    required String reportId,
+    required String newTitle,
+    String? newImageUrl,
+  }) async {
+    final Map<String, dynamic> updates = {'title': newTitle.trim()};
+    if (newImageUrl != null && newImageUrl.isNotEmpty) {
+      updates['imageUrl'] = newImageUrl;
+    }
+    await _reportsRef.doc(reportId).update(updates);
   }
 
   // 5. DELETE MAHASISWA: Batalkan/hapus laporan (hanya saat status masih 'Pending')

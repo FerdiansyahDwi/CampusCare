@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
+import '../../services/offline_report_service.dart';
 import '../../services/report_service.dart';
 import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
 import '../../widgets/campus_refresh_wrapper.dart';
+import '../../widgets/success_report_dialog.dart';
 import 'report_detail.dart';
 
 class NotificationsPage extends StatefulWidget {
@@ -20,10 +23,17 @@ class NotificationsPage extends StatefulWidget {
 
 class _NotificationsPageState extends State<NotificationsPage> {
   final ReportService _reportService = ReportService();
+  final OfflineReportService _offlineService = OfflineReportService.instance;
   late final String _uid;
   Stream<QuerySnapshot>? _notifStream;
+  ScaffoldMessengerState? _messenger;
+
   String? _openingNotifId;
   bool _isMarkingAll = false;
+  bool _isSelectionMode = false;
+  bool _isDeleting = false;
+  String _loadingMessage = 'Menghapus notifikasi...';
+  final Set<String> _selectedIds = {};
 
   @override
   void initState() {
@@ -37,8 +47,20 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  @override
+  void dispose() {
+    _messenger?.hideCurrentSnackBar();
+    super.dispose();
+  }
+
   Future<void> _handleRefresh() async {
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await Future<void>.delayed(const Duration(milliseconds: 600));
   }
 
   String _formatDateTime(DateTime date) {
@@ -79,6 +101,59 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return DateTime.now();
   }
 
+  void _showSnack(String message, {Color? backgroundColor}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          backgroundColor: backgroundColor,
+        ),
+      );
+  }
+
+  void _enterSelectionMode([String? initialNotifId]) {
+    setState(() {
+      _isSelectionMode = true;
+      if (initialNotifId != null) {
+        _selectedIds.add(initialNotifId);
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelect(String notifId) {
+    setState(() {
+      if (_selectedIds.contains(notifId)) {
+        _selectedIds.remove(notifId);
+      } else {
+        _selectedIds.add(notifId);
+      }
+    });
+  }
+
+  void _toggleSelectAll(List<DocumentSnapshot> allDocs) {
+    final allIds = allDocs.map((d) => d.id).toSet();
+    final allSelected = allIds.isNotEmpty && _selectedIds.containsAll(allIds);
+
+    setState(() {
+      if (allSelected) {
+        _selectedIds.removeAll(allIds);
+      } else {
+        _selectedIds.addAll(allIds);
+      }
+    });
+  }
+
   Future<void> _markAsRead(DocumentSnapshot doc) async {
     try {
       final data = doc.data() as Map<String, dynamic>?;
@@ -88,12 +163,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
     } catch (_) {}
   }
 
-  Future<void> _markAllAsRead(List<DocumentSnapshot> unreadDocs) async {
+  Future<void> _markAllAsRead(
+    List<DocumentSnapshot> unreadDocs, {
+    bool exitSelectionAfter = false,
+  }) async {
     if (_isMarkingAll || unreadDocs.isEmpty) return;
 
     setState(() => _isMarkingAll = true);
     try {
-      const chunkSize = 450; // Batas maksimal WriteBatch Firestore adalah 500
+      const chunkSize = 450;
       for (var i = 0; i < unreadDocs.length; i += chunkSize) {
         final batch = FirebaseFirestore.instance.batch();
         final end = (i + chunkSize < unreadDocs.length)
@@ -102,9 +180,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
         for (var j = i; j < end; j++) {
           batch.update(unreadDocs[j].reference, {'isRead': true});
         }
-        await batch.commit();
+        await batch.commit().timeout(const Duration(seconds: 15));
       }
-      _showSnack('${unreadDocs.length} notifikasi ditandai sudah dibaca.');
+
+      if (!mounted) return;
+      if (exitSelectionAfter) {
+        setState(() {
+          _isSelectionMode = false;
+          _selectedIds.clear();
+        });
+      }
+      await SuccessReportDialog.show(
+        context,
+        title: 'Sudah Dibaca',
+        message: unreadDocs.length == 1
+            ? '1 notifikasi berhasil ditandai sudah dibaca.'
+            : '${unreadDocs.length} notifikasi berhasil ditandai sudah dibaca.',
+      );
     } catch (_) {
       _showSnack('Gagal menandai notifikasi. Coba lagi.');
     } finally {
@@ -114,19 +206,111 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
-  void _showSnack(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+  Future<void> _confirmDeleteNotifications(
+    List<DocumentSnapshot> targets, {
+    required bool isDeleteAll,
+  }) async {
+    if (targets.isEmpty || _isDeleting) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          isDeleteAll
+              ? 'Hapus Semua Notifikasi?'
+              : 'Hapus ${targets.length} Notifikasi?',
+        ),
+        content: Text(
+          isDeleteAll
+              ? 'Sebanyak ${targets.length} notifikasi akan dihapus permanen dari daftar notifikasi Anda.'
+              : 'Sebanyak ${targets.length} notifikasi terpilih akan dihapus permanen.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red.shade600,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+    await _deleteNotifications(targets);
+  }
+
+  Future<void> _deleteNotifications(List<DocumentSnapshot> targets) async {
+    if (targets.isEmpty || _isDeleting) return;
+
+    setState(() {
+      _isDeleting = true;
+      _loadingMessage = 'Menghapus ${targets.length} notifikasi...';
+    });
+
+    try {
+      final hasNet = await _offlineService.hasInternetConnection();
+      if (!hasNet) {
+        if (!mounted) return;
+        setState(() => _isDeleting = false);
+        _showSnack(
+          'Tidak ada internet. Periksa koneksi kamu untuk menghapus notifikasi.',
+          backgroundColor: Colors.orange.shade800,
+        );
+        return;
+      }
+
+      const chunkSize = 450;
+      for (var i = 0; i < targets.length; i += chunkSize) {
+        final batch = FirebaseFirestore.instance.batch();
+        final end = (i + chunkSize < targets.length)
+            ? i + chunkSize
+            : targets.length;
+        for (var j = i; j < end; j++) {
+          batch.delete(targets[j].reference);
+        }
+        await batch.commit().timeout(const Duration(seconds: 15));
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+        _isSelectionMode = false;
+        _selectedIds.clear();
+      });
+
+      await SuccessReportDialog.show(
+        context,
+        title: 'Notifikasi Dihapus',
+        message: targets.length == 1
+            ? '1 notifikasi berhasil dihapus.'
+            : '${targets.length} notifikasi berhasil dihapus.',
       );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isDeleting = false);
+      _showSnack(
+        'Gagal menghapus notifikasi: $e',
+        backgroundColor: Colors.redAccent,
+      );
+    }
   }
 
   Future<void> _handleNotificationTap(
     DocumentSnapshot doc,
     Map<String, dynamic> data,
   ) async {
+    if (_isSelectionMode) {
+      _toggleSelect(doc.id);
+      return;
+    }
+
     if (_openingNotifId != null) return;
 
     unawaited(_markAsRead(doc));
@@ -200,91 +384,354 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 
-  Widget _buildHeader(List<DocumentSnapshot> unreadDocs) {
-    final showButton = unreadDocs.isNotEmpty || _isMarkingAll;
+  Widget _buildNormalHeader({
+    required List<DocumentSnapshot> allDocs,
+    required List<DocumentSnapshot> unreadDocs,
+  }) {
+    final showMarkButton = unreadDocs.isNotEmpty || _isMarkingAll;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 16, 14),
-      color: AppColors.primaryTeal,
-      child: SafeArea(
-        bottom: false,
-        child: Row(
-          children: [
-            IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+    return Row(
+      key: const ValueKey('notif_normal_header'),
+      children: [
+        IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+        ),
+        const SizedBox(width: 2),
+        const Expanded(
+          child: Text(
+            'Notifikasi',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
             ),
-            const SizedBox(width: 4),
-            const Expanded(
-              child: Text(
-                'Notifikasi',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: showButton
-                  ? Material(
-                      key: const ValueKey('mark_all_btn'),
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                      child: InkWell(
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: showMarkButton
+              ? Material(
+                  key: const ValueKey('mark_all_btn'),
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(20),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: _isMarkingAll
+                        ? null
+                        : () => _markAllAsRead(unreadDocs),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
-                        onTap: _isMarkingAll
-                            ? null
-                            : () => _markAllAsRead(unreadDocs),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.28),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_isMarkingAll)
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              else
-                                const Icon(
-                                  Icons.done_all_rounded,
-                                  color: Colors.white,
-                                  size: 16,
-                                ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'Tandai dibaca',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.28),
                         ),
                       ),
-                    )
-                  : const SizedBox.shrink(key: ValueKey('no_mark_all')),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_isMarkingAll)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          else
+                            const Icon(
+                              Icons.done_all_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          const SizedBox(width: 5),
+                          const Text(
+                            'Tandai dibaca',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(key: ValueKey('no_mark_all')),
+        ),
+        if (allDocs.isNotEmpty)
+          PopupMenuButton<String>(
+            tooltip: 'Menu notifikasi',
+            icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
-          ],
+            onSelected: (value) {
+              if (value == 'select') {
+                _enterSelectionMode();
+              } else if (value == 'delete_all') {
+                _confirmDeleteNotifications(allDocs, isDeleteAll: true);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem<String>(
+                value: 'select',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.checklist_rounded,
+                      size: 19,
+                      color: AppColors.primaryTeal,
+                    ),
+                    SizedBox(width: 10),
+                    Text('Pilih notifikasi', style: TextStyle(fontSize: 13.5)),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'delete_all',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_sweep_outlined,
+                      size: 19,
+                      color: Colors.red.shade600,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Hapus semua',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: Colors.red.shade600,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSelectionHeader({
+    required List<DocumentSnapshot> allDocs,
+    required List<DocumentSnapshot> selectedDocs,
+  }) {
+    final allSelected =
+        allDocs.isNotEmpty && selectedDocs.length == allDocs.length;
+
+    return Row(
+      key: const ValueKey('notif_selection_header'),
+      children: [
+        IconButton(
+          onPressed: _exitSelectionMode,
+          tooltip: 'Batal pilih',
+          icon: const Icon(Icons.close_rounded, color: Colors.white),
+        ),
+        const SizedBox(width: 2),
+        Expanded(
+          child: Text(
+            selectedDocs.isEmpty
+                ? 'Pilih notifikasi'
+                : '${selectedDocs.length} dipilih',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        Material(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: allDocs.isEmpty ? null : () => _toggleSelectAll(allDocs),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    allSelected
+                        ? Icons.deselect_rounded
+                        : Icons.select_all_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    allSelected ? 'Lepas' : 'Pilih Semua',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader({
+    required List<DocumentSnapshot> allDocs,
+    required List<DocumentSnapshot> unreadDocs,
+    required List<DocumentSnapshot> selectedDocs,
+  }) {
+    final bool showSelection = _isSelectionMode && allDocs.isNotEmpty;
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(10, 10, showSelection ? 16 : 8, 12),
+      decoration: BoxDecoration(
+        color: AppColors.primaryTeal,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryTeal.withValues(alpha: 0.20),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: showSelection
+              ? _buildSelectionHeader(
+                  allDocs: allDocs,
+                  selectedDocs: selectedDocs,
+                )
+              : _buildNormalHeader(allDocs: allDocs, unreadDocs: unreadDocs),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectionBottomBar({
+    required List<DocumentSnapshot> allDocs,
+    required List<DocumentSnapshot> selectedDocs,
+  }) {
+    final unreadSelected = selectedDocs.where((doc) {
+      final data = doc.data() as Map<String, dynamic>?;
+      return data?['isRead'] == false;
+    }).toList();
+    final allSelected =
+        allDocs.isNotEmpty && selectedDocs.length == allDocs.length;
+    final bool isDeleteAllAction = selectedDocs.isEmpty || allSelected;
+    final List<DocumentSnapshot> deleteTargets = isDeleteAllAction
+        ? allDocs
+        : selectedDocs;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          top: BorderSide(color: AppColors.primaryTeal.withValues(alpha: 0.14)),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              if (unreadSelected.isNotEmpty) ...[
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: _isMarkingAll
+                          ? null
+                          : () => _markAllAsRead(
+                              unreadSelected,
+                              exitSelectionAfter: true,
+                            ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primaryTeal,
+                        side: const BorderSide(color: AppColors.primaryTeal),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.done_all_rounded, size: 18),
+                      label: const Text(
+                        'Tandai dibaca',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    onPressed: deleteTargets.isEmpty
+                        ? null
+                        : () => _confirmDeleteNotifications(
+                            deleteTargets,
+                            isDeleteAll: isDeleteAllAction,
+                          ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade600,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: Icon(
+                      isDeleteAllAction
+                          ? Icons.delete_sweep_outlined
+                          : Icons.delete_outline_rounded,
+                      size: 19,
+                    ),
+                    label: Text(
+                      isDeleteAllAction
+                          ? 'Hapus Semua (${allDocs.length})'
+                          : 'Hapus (${selectedDocs.length})',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -292,167 +739,202 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: CampusPatternBackground(
-        child: (_uid.isEmpty || _notifStream == null)
-            ? Column(
-                children: [
-                  _buildHeader(const []),
-                  const Expanded(
-                    child: Center(
-                      child: Text(
-                        'Silakan login untuk melihat notifikasi.',
-                        style: TextStyle(color: AppColors.textGrey),
-                      ),
-                    ),
+    if (_uid.isEmpty || _notifStream == null) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: CampusPatternBackground(
+          child: Column(
+            children: [
+              _buildHeader(
+                allDocs: const [],
+                unreadDocs: const [],
+                selectedDocs: const [],
+              ),
+              const Expanded(
+                child: Center(
+                  child: Text(
+                    'Silakan login untuk melihat notifikasi.',
+                    style: TextStyle(color: AppColors.textGrey),
                   ),
-                ],
-              )
-            : StreamBuilder<QuerySnapshot>(
-                stream: _notifStream,
-                builder: (context, snapshot) {
-                  final docs = <DocumentSnapshot>[...(snapshot.data?.docs ?? const [])];
-                  docs.sort((a, b) {
-                    final aMap = a.data() as Map<String, dynamic>?;
-                    final bMap = b.data() as Map<String, dynamic>?;
-                    return _parseDate(bMap?['createdAt'])
-                        .compareTo(_parseDate(aMap?['createdAt']));
-                  });
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
-                  final unreadDocs = docs.where((doc) {
-                    final data = doc.data() as Map<String, dynamic>?;
-                    return data?['isRead'] == false;
-                  }).toList();
+    return StreamBuilder<QuerySnapshot>(
+      stream: _notifStream,
+      builder: (context, snapshot) {
+        final docs = <DocumentSnapshot>[...(snapshot.data?.docs ?? const [])];
+        docs.sort((a, b) {
+          final aMap = a.data() as Map<String, dynamic>?;
+          final bMap = b.data() as Map<String, dynamic>?;
+          return _parseDate(bMap?['createdAt'])
+              .compareTo(_parseDate(aMap?['createdAt']));
+        });
 
-                  return Column(
-                    children: [
-                      _buildHeader(unreadDocs),
-                      Expanded(
-                        child: snapshot.hasError
-                            ? const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(24),
-                                  child: Text(
-                                    'Gagal memuat notifikasi.',
-                                    style: TextStyle(color: AppColors.textGrey),
-                                  ),
+        final unreadDocs = docs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>?;
+          return data?['isRead'] == false;
+        }).toList();
+
+        final selectedDocs = docs
+            .where((doc) => _selectedIds.contains(doc.id))
+            .toList();
+        final showSelectionBar = _isSelectionMode && docs.isNotEmpty;
+
+        return PopScope(
+          canPop: !showSelectionBar,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && showSelectionBar) {
+              _exitSelectionMode();
+            }
+          },
+          child: CampusCareLoadingOverlay(
+            isLoading: _isDeleting,
+            message: _loadingMessage,
+            child: Scaffold(
+              backgroundColor: AppColors.background,
+              bottomNavigationBar: showSelectionBar
+                  ? _buildSelectionBottomBar(
+                      allDocs: docs,
+                      selectedDocs: selectedDocs,
+                    )
+                  : null,
+              body: CampusPatternBackground(
+                child: Column(
+                  children: [
+                    _buildHeader(
+                      allDocs: docs,
+                      unreadDocs: unreadDocs,
+                      selectedDocs: selectedDocs,
+                    ),
+                    Expanded(
+                      child: snapshot.hasError
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: Text(
+                                  'Gagal memuat notifikasi.',
+                                  style: TextStyle(color: AppColors.textGrey),
                                 ),
-                              )
-                            : (!snapshot.hasData &&
-                                  snapshot.connectionState ==
-                                      ConnectionState.waiting)
-                            ? const SingleChildScrollView(
-                                physics: NeverScrollableScrollPhysics(),
-                                child: ReportListSkeleton(
-                                  itemCount: 5,
-                                  padding: EdgeInsets.fromLTRB(16, 16, 16, 28),
-                                ),
-                              )
-                            : CampusRefreshWrapper(
-                                topOffset: 10,
-                                onRefresh: _handleRefresh,
-                                child: docs.isEmpty
-                                    ? LayoutBuilder(
-                                        builder: (context, constraints) =>
-                                            SingleChildScrollView(
-                                              physics:
-                                                  const AlwaysScrollableScrollPhysics(
-                                                    parent:
-                                                        ClampingScrollPhysics(),
-                                                  ),
-                                              child: ConstrainedBox(
-                                                constraints: BoxConstraints(
-                                                  minHeight:
-                                                      constraints.maxHeight,
+                              ),
+                            )
+                          : (!snapshot.hasData &&
+                                snapshot.connectionState ==
+                                    ConnectionState.waiting)
+                          ? const SingleChildScrollView(
+                              physics: NeverScrollableScrollPhysics(),
+                              child: ReportListSkeleton(
+                                itemCount: 5,
+                                padding: EdgeInsets.fromLTRB(16, 16, 16, 28),
+                              ),
+                            )
+                          : CampusRefreshWrapper(
+                              topOffset: 10,
+                              onRefresh: _handleRefresh,
+                              child: docs.isEmpty
+                                  ? LayoutBuilder(
+                                      builder: (context, constraints) =>
+                                          SingleChildScrollView(
+                                            physics:
+                                                const AlwaysScrollableScrollPhysics(
+                                                  parent:
+                                                      ClampingScrollPhysics(),
                                                 ),
-                                                child: Center(
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.all(
-                                                          32,
-                                                        ),
-                                                    child: Column(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .notifications_none_rounded,
-                                                          size: 56,
+                                            child: ConstrainedBox(
+                                              constraints: BoxConstraints(
+                                                minHeight:
+                                                    constraints.maxHeight,
+                                              ),
+                                              child: Center(
+                                                child: Padding(
+                                                  padding: const EdgeInsets.all(
+                                                    32,
+                                                  ),
+                                                  child: Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons
+                                                            .notifications_none_rounded,
+                                                        size: 56,
+                                                        color: AppColors
+                                                            .primaryTeal
+                                                            .withValues(
+                                                              alpha: 0.45,
+                                                            ),
+                                                      ),
+                                                      const SizedBox(
+                                                        height: 12,
+                                                      ),
+                                                      const Text(
+                                                        'Belum ada notifikasi',
+                                                        style: TextStyle(
+                                                          fontSize: 15,
+                                                          fontWeight:
+                                                              FontWeight.bold,
                                                           color: AppColors
-                                                              .primaryTeal
-                                                              .withValues(
-                                                                alpha: 0.45,
-                                                              ),
+                                                              .textDark,
                                                         ),
-                                                        const SizedBox(
-                                                          height: 12,
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      const Text(
+                                                        'Kabar laporan terkirim dan balasan dari petugas akan muncul di sini.',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: TextStyle(
+                                                          fontSize: 12.5,
+                                                          color: AppColors
+                                                              .textGrey,
                                                         ),
-                                                        const Text(
-                                                          'Belum ada notifikasi',
-                                                          style: TextStyle(
-                                                            fontSize: 15,
-                                                            fontWeight:
-                                                                FontWeight.bold,
-                                                            color: AppColors
-                                                                .textDark,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 4,
-                                                        ),
-                                                        const Text(
-                                                          'Kabar laporan terkirim dan balasan dari petugas akan muncul di sini.',
-                                                          textAlign:
-                                                              TextAlign.center,
-                                                          style: TextStyle(
-                                                            fontSize: 12.5,
-                                                            color: AppColors
-                                                                .textGrey,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               ),
                                             ),
-                                      )
-                                    : ListView.separated(
-                                        physics:
-                                            const AlwaysScrollableScrollPhysics(
-                                              parent: ClampingScrollPhysics(),
-                                            ),
-                                        padding: const EdgeInsets.fromLTRB(
-                                          16,
-                                          16,
-                                          16,
-                                          28,
-                                        ),
-                                        itemCount: docs.length,
-                                        separatorBuilder: (_, _) =>
-                                            const SizedBox(height: 12),
-                                        itemBuilder: (context, index) {
-                                          final doc = docs[index];
-                                          final data =
-                                              (doc.data()
-                                                  as Map<String, dynamic>?) ??
-                                              {};
-                                          return _buildNotificationCard(
-                                            context,
-                                            doc,
-                                            data,
-                                          );
-                                        },
+                                          ),
+                                    )
+                                  : ListView.separated(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(
+                                            parent: ClampingScrollPhysics(),
+                                          ),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        16,
+                                        16,
+                                        28,
                                       ),
-                              ),
-                      ),
-                    ],
-                  );
-                },
+                                      itemCount: docs.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(height: 12),
+                                      itemBuilder: (context, index) {
+                                        final doc = docs[index];
+                                        final data =
+                                            (doc.data()
+                                                as Map<String, dynamic>?) ??
+                                            {};
+                                        return _buildNotificationCard(
+                                          context,
+                                          doc,
+                                          data,
+                                        );
+                                      },
+                                    ),
+                            ),
+                    ),
+                  ],
+                ),
               ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -478,6 +960,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final createdAt = _parseDate(data['createdAt']);
     final isOpening = _openingNotifId == doc.id;
     final hasReportLink = reportId.isNotEmpty;
+    final isSelected = _selectedIds.contains(doc.id);
 
     final bool isAdminReply =
         type == 'status_update' || status.isNotEmpty || adminNote.isNotEmpty;
@@ -510,27 +993,71 @@ class _NotificationsPageState extends State<NotificationsPage> {
       }
     }
 
+    final Color cardBg = isSelected
+        ? const Color(0xFFEAF5F3)
+        : isRead
+        ? Colors.white
+        : const Color(0xFFF3FAF9);
+
+    final Color borderColor = isSelected
+        ? AppColors.primaryTeal
+        : isRead
+        ? Colors.grey.shade200
+        : AppColors.primaryTeal.withValues(alpha: 0.28);
+
     return Material(
-      color: isRead ? Colors.white : const Color(0xFFF3FAF9),
+      color: cardBg,
       borderRadius: BorderRadius.circular(16),
-      elevation: 0.5,
+      elevation: isSelected ? 1.5 : 0.5,
       shadowColor: Colors.black.withValues(alpha: 0.08),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () => _handleNotificationTap(doc, data),
+        onLongPress: () {
+          if (!_isSelectionMode) {
+            HapticFeedback.selectionClick();
+            _enterSelectionMode(doc.id);
+          }
+        },
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isRead
-                  ? Colors.grey.shade200
-                  : AppColors.primaryTeal.withValues(alpha: 0.28),
+              color: borderColor,
+              width: isSelected ? 1.5 : 1.0,
             ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_isSelectionMode) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, right: 10),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primaryTeal : Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primaryTeal
+                            : Colors.grey.shade400,
+                        width: 2,
+                      ),
+                    ),
+                    child: isSelected
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                ),
+              ],
               Container(
                 width: 44,
                 height: 44,
@@ -578,7 +1105,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               ),
                             ),
                           ),
-                        if (!isRead) ...[
+                        if (!isRead && !_isSelectionMode) ...[
                           const SizedBox(width: 6),
                           Container(
                             width: 8,
@@ -630,7 +1157,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     if (photoUrl.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       GestureDetector(
-                        onTap: () => _showPhotoPreview(context, photoUrl),
+                        onTap: _isSelectionMode
+                            ? () => _toggleSelect(doc.id)
+                            : () => _showPhotoPreview(context, photoUrl),
                         child: Row(
                           children: [
                             ClipRRect(
@@ -682,35 +1211,37 @@ class _NotificationsPageState extends State<NotificationsPage> {
                             ),
                           ),
                         ),
-                        if (isOpening)
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primaryTeal,
-                            ),
-                          )
-                        else if (hasReportLink)
-                          const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Lihat laporan',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryTeal,
-                                ),
-                              ),
-                              SizedBox(width: 2),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 15,
+                        if (!_isSelectionMode) ...[
+                          if (isOpening)
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
                                 color: AppColors.primaryTeal,
                               ),
-                            ],
-                          ),
+                            )
+                          else if (hasReportLink)
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Lihat laporan',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryTeal,
+                                  ),
+                                ),
+                                SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 15,
+                                  color: AppColors.primaryTeal,
+                                ),
+                              ],
+                            ),
+                        ],
                       ],
                     ),
                   ],

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
@@ -33,17 +35,10 @@ class DashboardActionButtons extends StatelessWidget {
                   size: 22,
                 ),
               ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: Colors.amber,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              const Positioned(
+                right: 7,
+                top: 7,
+                child: _UnreadNotificationDot(),
               ),
             ],
           ),
@@ -317,6 +312,63 @@ class DashboardHeader extends StatelessWidget {
           onSearchChanged: onSearchChanged,
         ),
       ],
+    );
+  }
+}
+
+/// Titik kuning indikator notifikasi belum dibaca (real-time dari Firestore).
+class _UnreadNotificationDot extends StatefulWidget {
+  const _UnreadNotificationDot();
+
+  @override
+  State<_UnreadNotificationDot> createState() => _UnreadNotificationDotState();
+}
+
+class _UnreadNotificationDotState extends State<_UnreadNotificationDot> {
+  Stream<QuerySnapshot>? _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isNotEmpty) {
+      _stream = FirebaseFirestore.instance
+          .collection('notifications')
+          .where('userId', isEqualTo: uid)
+          .snapshots();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_stream == null) return const SizedBox.shrink();
+
+    return StreamBuilder<QuerySnapshot>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final docs = snapshot.data?.docs ?? [];
+        final hasUnread = docs.any((doc) {
+          final data = doc.data() as Map<String, dynamic>?;
+          return data?['isRead'] == false;
+        });
+
+        return IgnorePointer(
+          child: AnimatedScale(
+            scale: hasUnread ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutBack,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(
+                color: Colors.amber,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.primaryTeal, width: 1.4),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

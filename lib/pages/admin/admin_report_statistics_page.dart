@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 
 class AdminReportStatisticsPage extends StatefulWidget {
   const AdminReportStatisticsPage({super.key});
@@ -22,6 +24,10 @@ class _AdminReportStatisticsPageState extends State<AdminReportStatisticsPage> {
   void initState() {
     super.initState();
     _reportsStream = _reportService.streamAllReports();
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   List<ReportModel> _filterByPeriod(List<ReportModel> reports) {
@@ -69,7 +75,9 @@ class _AdminReportStatisticsPageState extends State<AdminReportStatisticsPage> {
             if (!snapshot.hasData &&
                 snapshot.connectionState == ConnectionState.waiting) {
               return const Center(
-                child: CircularProgressIndicator(color: AppColors.primaryTeal),
+                child: CampusCareLoader(
+                  message: 'Menghitung statistik laporan...',
+                ),
               );
             }
 
@@ -110,269 +118,283 @@ class _AdminReportStatisticsPageState extends State<AdminReportStatisticsPage> {
               ..sort((a, b) => b.value.compareTo(a.value));
             final displayRooms = topRooms.take(5).toList();
 
-            return ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
-              children: [
-                // Filter Periode
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: periods.map((period) {
-                      final isSelected = _selectedPeriod == period;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(period),
-                          selected: isSelected,
-                          showCheckmark: false,
-                          selectedColor: AppColors.primaryTeal,
-                          backgroundColor: AppColors.cardWhite,
-                          labelStyle: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.textDark,
-                          ),
-                          side: BorderSide(
-                            color: isSelected
-                                ? AppColors.primaryTeal
-                                : Colors.grey.shade300,
-                          ),
-                          onSelected: (_) =>
-                              setState(() => _selectedPeriod = period),
-                        ),
-                      );
-                    }).toList(),
-                  ),
+            return CampusRefreshWrapper(
+              topOffset: 10,
+              onRefresh: _handleRefresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
                 ),
-                const SizedBox(height: 14),
-
-                // Ringkasan Total & Tingkat Penyelesaian
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryTeal,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Total Laporan Ditangani & Masuk',
-                        style: TextStyle(color: Colors.white70, fontSize: 12.5),
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '$total',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 34,
-                              fontWeight: FontWeight.bold,
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
+                children: [
+                  // Filter Periode
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const ClampingScrollPhysics(),
+                    child: Row(
+                      children: periods.map((period) {
+                        final isSelected = _selectedPeriod == period;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(period),
+                            selected: isSelected,
+                            showCheckmark: false,
+                            selectedColor: AppColors.primaryTeal,
+                            backgroundColor: AppColors.cardWhite,
+                            labelStyle: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textDark,
                             ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AppColors.primaryTeal
+                                  : Colors.grey.shade300,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _selectedPeriod = period),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              '${(completionRate * 100).round()}% selesai',
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Ringkasan Total & Tingkat Penyelesaian
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryTeal,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Total Laporan Ditangani & Masuk',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '$total',
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 34,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: completionRate,
-                          minHeight: 8,
-                          backgroundColor: Colors.white.withValues(alpha: 0.2),
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            Color(0xFF81E6B2),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '${(completionRate * 100).round()}% selesai',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: completionRate,
+                            minHeight: 8,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.2,
+                            ),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Color(0xFF81E6B2),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
+                  const SizedBox(height: 14),
 
-                // Grid Status 3 Kolom
-                Row(
-                  children: [
-                    _buildMiniStatCard(
-                      label: 'Pending',
-                      value: pending,
-                      bgColor: const Color(0xFFFFF3E0),
-                      fgColor: const Color(0xFFE65100),
-                    ),
-                    const SizedBox(width: 10),
-                    _buildMiniStatCard(
-                      label: 'Diproses',
-                      value: progress,
-                      bgColor: const Color(0xFFE3F2FD),
-                      fgColor: const Color(0xFF1565C0),
-                    ),
-                    const SizedBox(width: 10),
-                    _buildMiniStatCard(
-                      label: 'Selesai',
-                      value: done,
-                      bgColor: const Color(0xFFE8F5E9),
-                      fgColor: const Color(0xFF2E7D32),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Proporsi Status
-                _buildCardContainer(
-                  title: 'Proporsi Status',
-                  child: Column(
+                  // Grid Status 3 Kolom
+                  Row(
                     children: [
-                      _buildProgressRow(
+                      _buildMiniStatCard(
                         label: 'Pending',
-                        count: pending,
-                        total: total,
-                        color: const Color(0xFFE65100),
+                        value: pending,
+                        bgColor: const Color(0xFFFFF3E0),
+                        fgColor: const Color(0xFFE65100),
                       ),
-                      const SizedBox(height: 10),
-                      _buildProgressRow(
+                      const SizedBox(width: 10),
+                      _buildMiniStatCard(
                         label: 'Diproses',
-                        count: progress,
-                        total: total,
-                        color: const Color(0xFF1565C0),
+                        value: progress,
+                        bgColor: const Color(0xFFE3F2FD),
+                        fgColor: const Color(0xFF1565C0),
                       ),
-                      const SizedBox(height: 10),
-                      _buildProgressRow(
+                      const SizedBox(width: 10),
+                      _buildMiniStatCard(
                         label: 'Selesai',
-                        count: done,
-                        total: total,
-                        color: const Color(0xFF2E7D32),
+                        value: done,
+                        bgColor: const Color(0xFFE8F5E9),
+                        fgColor: const Color(0xFF2E7D32),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 18),
 
-                // Berdasarkan Kategori Fasilitas
-                _buildCardContainer(
-                  title: 'Laporan per Kategori Fasilitas',
-                  child: Column(
-                    children: categoryOrder.map((cat) {
-                      final count = categoryCounts[cat] ?? 0;
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          bottom: cat == categoryOrder.last ? 0 : 10,
-                        ),
-                        child: _buildProgressRow(
-                          label: cat,
-                          count: count,
+                  // Proporsi Status
+                  _buildCardContainer(
+                    title: 'Proporsi Status',
+                    child: Column(
+                      children: [
+                        _buildProgressRow(
+                          label: 'Pending',
+                          count: pending,
                           total: total,
-                          color: AppColors.primaryTeal,
+                          color: const Color(0xFFE65100),
                         ),
-                      );
-                    }).toList(),
+                        const SizedBox(height: 10),
+                        _buildProgressRow(
+                          label: 'Diproses',
+                          count: progress,
+                          total: total,
+                          color: const Color(0xFF1565C0),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildProgressRow(
+                          label: 'Selesai',
+                          count: done,
+                          total: total,
+                          color: const Color(0xFF2E7D32),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Tren 6 Bulan Terakhir
-                _buildMonthlyTrendCard(allReports),
-                const SizedBox(height: 16),
-
-                // Top 5 Ruangan
-                _buildCardContainer(
-                  title: 'Ruangan Paling Sering Dilaporkan',
-                  child: displayRooms.isEmpty
-                      ? const Text(
-                          'Belum ada data laporan pada periode ini.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.textGrey,
+                  // Berdasarkan Kategori Fasilitas
+                  _buildCardContainer(
+                    title: 'Laporan per Kategori Fasilitas',
+                    child: Column(
+                      children: categoryOrder.map((cat) {
+                        final count = categoryCounts[cat] ?? 0;
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            bottom: cat == categoryOrder.last ? 0 : 10,
                           ),
-                        )
-                      : Column(
-                          children: List.generate(displayRooms.length, (index) {
-                            final entry = displayRooms[index];
-                            return Padding(
-                              padding: EdgeInsets.only(
-                                bottom: index == displayRooms.length - 1
-                                    ? 0
-                                    : 10,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 24,
-                                    height: 24,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.lightTeal,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '${index + 1}',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryTeal,
+                          child: _buildProgressRow(
+                            label: cat,
+                            count: count,
+                            total: total,
+                            color: AppColors.primaryTeal,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Tren 6 Bulan Terakhir
+                  _buildMonthlyTrendCard(allReports),
+                  const SizedBox(height: 16),
+
+                  // Top 5 Ruangan
+                  _buildCardContainer(
+                    title: 'Ruangan Paling Sering Dilaporkan',
+                    child: displayRooms.isEmpty
+                        ? const Text(
+                            'Belum ada data laporan pada periode ini.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textGrey,
+                            ),
+                          )
+                        : Column(
+                            children: List.generate(displayRooms.length, (
+                              index,
+                            ) {
+                              final entry = displayRooms[index];
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: index == displayRooms.length - 1
+                                      ? 0
+                                      : 10,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 24,
+                                      height: 24,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lightTeal,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        '${index + 1}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppColors.primaryTeal,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      entry.key,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.textDark,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        entry.key,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textDark,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.background,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      '${entry.value} laporan',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.primaryTeal,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.background,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '${entry.value} laporan',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primaryTeal,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ),
-                ),
-              ],
+                                  ],
+                                ),
+                              );
+                            }),
+                          ),
+                  ),
+                ],
+              ),
             );
           },
         ),

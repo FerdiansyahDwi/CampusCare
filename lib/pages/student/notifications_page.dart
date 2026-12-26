@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 import 'report_detail.dart';
 
 class NotificationsPage extends StatefulWidget {
@@ -32,6 +34,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
           .where('userId', isEqualTo: _uid)
           .snapshots();
     }
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   String _formatDateTime(DateTime date) {
@@ -215,11 +221,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   : StreamBuilder<QuerySnapshot>(
                       stream: _notifStream,
                       builder: (context, snapshot) {
-                        if (snapshot.connectionState ==
-                            ConnectionState.waiting) {
-                          return const Center(
-                            child: CircularProgressIndicator(
-                              color: AppColors.primaryTeal,
+                        if (!snapshot.hasData &&
+                            snapshot.connectionState ==
+                                ConnectionState.waiting) {
+                          return const SingleChildScrollView(
+                            physics: NeverScrollableScrollPhysics(),
+                            child: ReportListSkeleton(
+                              itemCount: 5,
+                              padding: EdgeInsets.fromLTRB(16, 16, 16, 28),
                             ),
                           );
                         }
@@ -232,56 +241,87 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               .compareTo(_parseDate(aMap?['createdAt']));
                         });
 
-                        if (docs.isEmpty) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(32),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.notifications_none_rounded,
-                                    size: 56,
-                                    color: AppColors.primaryTeal.withValues(
-                                      alpha: 0.45,
-                                    ),
+                        return CampusRefreshWrapper(
+                          topOffset: 10,
+                          onRefresh: _handleRefresh,
+                          child: docs.isEmpty
+                              ? LayoutBuilder(
+                                  builder: (context, constraints) =>
+                                      SingleChildScrollView(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(
+                                              parent: ClampingScrollPhysics(),
+                                            ),
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            minHeight: constraints.maxHeight,
+                                          ),
+                                          child: Center(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(32),
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons
+                                                        .notifications_none_rounded,
+                                                    size: 56,
+                                                    color: AppColors.primaryTeal
+                                                        .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  const Text(
+                                                    'Belum ada notifikasi',
+                                                    style: TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: AppColors.textDark,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  const Text(
+                                                    'Kabar laporan terkirim dan balasan dari petugas akan muncul di sini.',
+                                                    textAlign: TextAlign.center,
+                                                    style: TextStyle(
+                                                      fontSize: 12.5,
+                                                      color: AppColors.textGrey,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                )
+                              : ListView.separated(
+                                  physics: const AlwaysScrollableScrollPhysics(
+                                    parent: ClampingScrollPhysics(),
                                   ),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'Belum ada notifikasi',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.textDark,
-                                    ),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    16,
+                                    16,
+                                    28,
                                   ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    'Kabar laporan terkirim dan balasan dari petugas akan muncul di sini.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: AppColors.textGrey,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-
-                        return ListView.separated(
-                          physics: const ClampingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                          itemCount: docs.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final doc = docs[index];
-                            final data =
-                                (doc.data() as Map<String, dynamic>?) ?? {};
-                            return _buildNotificationCard(context, doc, data);
-                          },
+                                  itemCount: docs.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(height: 12),
+                                  itemBuilder: (context, index) {
+                                    final doc = docs[index];
+                                    final data =
+                                        (doc.data() as Map<String, dynamic>?) ??
+                                        {};
+                                    return _buildNotificationCard(
+                                      context,
+                                      doc,
+                                      data,
+                                    );
+                                  },
+                                ),
                         );
                       },
                     ),

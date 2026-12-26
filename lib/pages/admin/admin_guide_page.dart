@@ -49,7 +49,7 @@ class AdminGuidePage extends StatelessWidget {
       ),
       body: CampusPatternBackground(
         child: ListView(
-          physics: const BouncingScrollPhysics(),
+          physics: const ClampingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 32),
           children: [
             Container(

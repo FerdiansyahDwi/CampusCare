@@ -458,7 +458,7 @@ class _AdminProfilePageState extends State<AdminProfilePage> {
                 // Menu & Tombol Keluar
                 Expanded(
                   child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
+                    physics: const ClampingScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 112),
                     child: Column(
                       children: [

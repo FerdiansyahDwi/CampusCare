@@ -8,6 +8,7 @@ import '../../widgets/auth/role_switcher.dart';
 import '../admin/admin_main_page.dart';
 import '../student/student_dashboard_page.dart';
 import 'profile_page.dart';
+import '../../widgets/campus_login_background.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -104,7 +105,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: CampusLoginBackground(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -115,13 +116,17 @@ class _LoginPageState extends State<LoginPage> {
                   width: 88,
                   height: 88,
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
+                    color: Colors.white.withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: AppColors.primaryTeal.withValues(alpha: 0.10),
+                      width: 1,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+                        color: AppColors.primaryTeal.withValues(alpha: 0.24),
+                        blurRadius: 22,
+                        offset: const Offset(0, 10),
                       ),
                     ],
                   ),

@@ -11,6 +11,8 @@ import 'pages/auth/profile_page.dart';
 import 'pages/student/student_dashboard_page.dart';
 import 'services/notification_service.dart';
 import 'services/user_service.dart';
+import 'widgets/campus_care_loader.dart';
+import 'widgets/campus_refresh_wrapper.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +29,7 @@ class CampusCareApp extends StatelessWidget {
     return MaterialApp(
       title: 'CampusCare',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const CampusScrollBehavior(),
       navigatorKey: NotificationService.navigatorKey,
       scaffoldMessengerKey: NotificationService.scaffoldMessengerKey,
       theme: ThemeData(
@@ -57,7 +60,7 @@ class AuthWrapper extends StatelessWidget {
           return const Scaffold(
             backgroundColor: AppColors.background,
             body: Center(
-              child: CircularProgressIndicator(color: AppColors.primaryTeal),
+              child: CampusCareLoader(message: 'Menyiapkan CampusCare...'),
             ),
           );
         }
@@ -82,9 +85,7 @@ class AuthWrapper extends StatelessWidget {
               return const Scaffold(
                 backgroundColor: AppColors.background,
                 body: Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.primaryTeal,
-                  ),
+                  child: CampusCareLoader(message: 'Memuat profil akun...'),
                 ),
               );
             }

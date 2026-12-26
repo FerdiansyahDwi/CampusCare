@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 import '../../widgets/student/dashboard_header.dart';
 import 'notifications_page.dart';
 import 'report_detail.dart';
@@ -37,6 +39,10 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   List<ReportModel> _filterReports(List<ReportModel> reports) {
@@ -448,10 +454,13 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                 child: StreamBuilder<List<ReportModel>>(
                   stream: _reportsStream,
                   builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF134E4A),
+                    if (!snapshot.hasData &&
+                        snapshot.connectionState == ConnectionState.waiting) {
+                      return const SingleChildScrollView(
+                        physics: NeverScrollableScrollPhysics(),
+                        child: ReportListSkeleton(
+                          itemCount: 5,
+                          padding: EdgeInsets.fromLTRB(16, 16, 16, 112),
                         ),
                       );
                     }
@@ -477,148 +486,155 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
                         .toList();
                     final filteredReports = _filterReports(myReports);
 
-                    return SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Summary cards
-                          Row(
-                            children: [
-                              _buildSummaryCard(
-                                'Pending',
-                                _countStatus(myReports, 'Pending'),
-                                const Color(0xFFFFEBD9),
-                                const Color(0xFF904D00),
-                              ),
-                              const SizedBox(width: 8),
-                              _buildSummaryCard(
-                                'Diproses',
-                                _countStatus(myReports, 'Diproses'),
-                                const Color(0xFFE2E8FF),
-                                const Color(0xFF0053DB),
-                              ),
-                              const SizedBox(width: 8),
-                              _buildSummaryCard(
-                                'Selesai',
-                                _countStatus(myReports, 'Selesai'),
-                                const Color(0xFFDDF8DF),
-                                const Color(0xFF006E2D),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 20),
-
-                          // Filter chips
-                          SizedBox(
-                            height: 42,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: _filters.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (context, index) {
-                                final filter = _filters[index];
-                                final selected = _selectedStatus == filter;
-
-                                return ChoiceChip(
-                                  label: Text(filter),
-                                  selected: selected,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _selectedStatus = filter;
-                                    });
-                                  },
-                                  selectedColor: const Color(0xFF134E4A),
-                                  backgroundColor: Colors.white,
-                                  labelStyle: TextStyle(
-                                    color: selected
-                                        ? Colors.white
-                                        : const Color(0xFF404847),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  side: BorderSide(
-                                    color: selected
-                                        ? const Color(0xFF134E4A)
-                                        : const Color(0xFFDBE4E2),
-                                  ),
-                                  showCheckmark: false,
-                                );
-                              },
+                    return CampusRefreshWrapper(
+                      topOffset: 10,
+                      onRefresh: _handleRefresh,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Summary cards
+                            Row(
+                              children: [
+                                _buildSummaryCard(
+                                  'Pending',
+                                  _countStatus(myReports, 'Pending'),
+                                  const Color(0xFFFFEBD9),
+                                  const Color(0xFF904D00),
+                                ),
+                                const SizedBox(width: 8),
+                                _buildSummaryCard(
+                                  'Diproses',
+                                  _countStatus(myReports, 'Diproses'),
+                                  const Color(0xFFE2E8FF),
+                                  const Color(0xFF0053DB),
+                                ),
+                                const SizedBox(width: 8),
+                                _buildSummaryCard(
+                                  'Selesai',
+                                  _countStatus(myReports, 'Selesai'),
+                                  const Color(0xFFDDF8DF),
+                                  const Color(0xFF006E2D),
+                                ),
+                              ],
                             ),
-                          ),
 
-                          const SizedBox(height: 20),
+                            const SizedBox(height: 20),
 
-                          // Report list heading
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Riwayat Laporan Saya',
-                                style: TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                '${filteredReports.length} laporan',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF606967),
-                                ),
-                              ),
-                            ],
-                          ),
+                            // Filter chips
+                            SizedBox(
+                              height: 42,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                physics: const ClampingScrollPhysics(),
+                                itemCount: _filters.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (context, index) {
+                                  final filter = _filters[index];
+                                  final selected = _selectedStatus == filter;
 
-                          const SizedBox(height: 14),
-
-                          // Report cards
-                          if (filteredReports.isNotEmpty)
-                            ...filteredReports.map(_buildReportCard)
-                          else
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(28),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: const Column(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 26,
-                                    backgroundColor: Color(0xFFE0F2F0),
-                                    child: Icon(
-                                      Icons.history,
-                                      color: Color(0xFF134E4A),
-                                      size: 28,
-                                    ),
-                                  ),
-                                  SizedBox(height: 12),
-                                  Text(
-                                    'Tidak ada laporan ditemukan',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  SizedBox(height: 6),
-                                  Text(
-                                    'Coba ubah filter status atau kata kunci pencarian Anda.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                  return ChoiceChip(
+                                    label: Text(filter),
+                                    selected: selected,
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _selectedStatus = filter;
+                                      });
+                                    },
+                                    selectedColor: const Color(0xFF134E4A),
+                                    backgroundColor: Colors.white,
+                                    labelStyle: TextStyle(
+                                      color: selected
+                                          ? Colors.white
+                                          : const Color(0xFF404847),
                                       fontSize: 12,
-                                      color: Color(0xFF606967),
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                  ),
-                                ],
+                                    side: BorderSide(
+                                      color: selected
+                                          ? const Color(0xFF134E4A)
+                                          : const Color(0xFFDBE4E2),
+                                    ),
+                                    showCheckmark: false,
+                                  );
+                                },
                               ),
                             ),
-                        ],
+
+                            const SizedBox(height: 20),
+
+                            // Report list heading
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Riwayat Laporan Saya',
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  '${filteredReports.length} laporan',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF606967),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 14),
+
+                            // Report cards
+                            if (filteredReports.isNotEmpty)
+                              ...filteredReports.map(_buildReportCard)
+                            else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(28),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Column(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 26,
+                                      backgroundColor: Color(0xFFE0F2F0),
+                                      child: Icon(
+                                        Icons.history,
+                                        color: Color(0xFF134E4A),
+                                        size: 28,
+                                      ),
+                                    ),
+                                    SizedBox(height: 12),
+                                    Text(
+                                      'Tidak ada laporan ditemukan',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    SizedBox(height: 6),
+                                    Text(
+                                      'Coba ubah filter status atau kata kunci pencarian Anda.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF606967),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     );
                   },

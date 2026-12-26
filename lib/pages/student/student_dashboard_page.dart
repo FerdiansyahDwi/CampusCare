@@ -7,7 +7,9 @@ import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/realtime_notification_watcher.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 import '../../widgets/smooth_tab_view.dart';
 import '../../widgets/student/dashboard_header.dart';
 import '../../widgets/student/facility_category_grid.dart';
@@ -70,6 +72,10 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     _searchController.dispose();
     _searchQuery.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   void _selectTab(int index) {
@@ -309,165 +315,164 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
           ),
           Expanded(
             child: CampusPatternBackground(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.metrics.axis == Axis.vertical) {
-                    final scrolled = notification.metrics.pixels > 4;
-                    if (scrolled != _isHeaderScrolled.value) {
-                      _isHeaderScrolled.value = scrolled;
+              child: CampusRefreshWrapper(
+                topOffset: 10,
+                onRefresh: _handleRefresh,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.metrics.axis == Axis.vertical) {
+                      final scrolled = notification.metrics.pixels > 4;
+                      if (scrolled != _isHeaderScrolled.value) {
+                        _isHeaderScrolled.value = scrolled;
+                      }
                     }
-                  }
-                  return false;
-                },
-                child: SingleChildScrollView(
-                  physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DashboardBannerSection(
-                        onScanTap: _openQrScanner,
-                        searchController: _searchController,
-                        onSearchChanged: (value) {
-                          _searchQuery.value = value;
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      ValueListenableBuilder<String>(
-                        valueListenable: _searchQuery,
-                        builder: (context, query, _) {
-                          if (query.trim().isNotEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return Column(
-                            children: [
-                              FacilityCategoryGrid(
-                                onCategoryTap: (item) => _openCategoryReports(
-                                  key: item.key,
-                                  label: item.label,
-                                  icon: item.icon,
+                    return false;
+                  },
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DashboardBannerSection(
+                          onScanTap: _openQrScanner,
+                          searchController: _searchController,
+                          onSearchChanged: (value) {
+                            _searchQuery.value = value;
+                          },
+                        ),
+                        const SizedBox(height: 20),
+                        ValueListenableBuilder<String>(
+                          valueListenable: _searchQuery,
+                          builder: (context, query, _) {
+                            if (query.trim().isNotEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              children: [
+                                FacilityCategoryGrid(
+                                  onCategoryTap: (item) => _openCategoryReports(
+                                    key: item.key,
+                                    label: item.label,
+                                    icon: item.icon,
+                                  ),
+                                  onMoreTap: _openAllCategoriesSheet,
                                 ),
-                                onMoreTap: _openAllCategoriesSheet,
-                              ),
-                              const SizedBox(height: 20),
-                            ],
-                          );
-                        },
-                      ),
-                      StreamBuilder<List<ReportModel>>(
-                        stream: _reportsStream,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: CircularProgressIndicator(
-                                  color: AppColors.primaryTeal,
-                                ),
-                              ),
+                                const SizedBox(height: 20),
+                              ],
                             );
-                          }
+                          },
+                        ),
+                        StreamBuilder<List<ReportModel>>(
+                          stream: _reportsStream,
+                          builder: (context, snapshot) {
+                            if (!snapshot.hasData &&
+                                snapshot.connectionState ==
+                                    ConnectionState.waiting) {
+                              return const ReportListSkeleton(itemCount: 3);
+                            }
 
-                          final allReports = snapshot.data ?? [];
-                          _latestReports = allReports;
+                            final allReports = snapshot.data ?? [];
+                            _latestReports = allReports;
 
-                          return ValueListenableBuilder<String>(
-                            valueListenable: _searchQuery,
-                            builder: (context, query, _) {
-                              final q = query.trim().toLowerCase();
-                              final filteredReports = q.isEmpty
-                                  ? allReports
-                                  : allReports.where((r) {
-                                      return r.title.toLowerCase().contains(
-                                            q,
-                                          ) ||
-                                          r.roomName.toLowerCase().contains(
-                                            q,
-                                          ) ||
-                                          r.roomCode.toLowerCase().contains(
-                                            q,
-                                          ) ||
-                                          r.category.toLowerCase().contains(
-                                            q,
-                                          ) ||
-                                          r.status.toLowerCase().contains(q);
-                                    }).toList();
+                            return ValueListenableBuilder<String>(
+                              valueListenable: _searchQuery,
+                              builder: (context, query, _) {
+                                final q = query.trim().toLowerCase();
+                                final filteredReports = q.isEmpty
+                                    ? allReports
+                                    : allReports.where((r) {
+                                        return r.title.toLowerCase().contains(
+                                              q,
+                                            ) ||
+                                            r.roomName.toLowerCase().contains(
+                                              q,
+                                            ) ||
+                                            r.roomCode.toLowerCase().contains(
+                                              q,
+                                            ) ||
+                                            r.category.toLowerCase().contains(
+                                              q,
+                                            ) ||
+                                            r.status.toLowerCase().contains(q);
+                                      }).toList();
 
-                              if (q.isNotEmpty && filteredReports.isEmpty) {
-                                return Container(
-                                  width: double.infinity,
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                  padding: const EdgeInsets.all(24),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.cardWhite,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Icon(
-                                        Icons.search_off_rounded,
-                                        size: 42,
-                                        color: AppColors.primaryTeal.withValues(
-                                          alpha: 0.45,
+                                if (q.isNotEmpty && filteredReports.isEmpty) {
+                                  return Container(
+                                    width: double.infinity,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 20,
+                                    ),
+                                    padding: const EdgeInsets.all(24),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cardWhite,
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Icon(
+                                          Icons.search_off_rounded,
+                                          size: 42,
+                                          color: AppColors.primaryTeal
+                                              .withValues(alpha: 0.45),
                                         ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        'Laporan "$query" tidak ditemukan',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                          color: AppColors.textDark,
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'Laporan "$query" tidak ditemukan',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: AppColors.textDark,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      const Text(
-                                        'Coba kata kunci judul, ruangan, kode ruang, atau status lain.',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textGrey,
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Coba kata kunci judul, ruangan, kode ruang, atau status lain.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textGrey,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              final mappedReports = filteredReports.map((r) {
-                                return {
-                                  'room': '${r.roomName} • ${r.roomCode}',
-                                  'title': r.title,
-                                  'category': r.category,
-                                  'date': _formatDate(r.createdAt),
-                                  'status': r.status,
-                                  'imageUrl': r.imageUrl,
-                                };
-                              }).toList();
-
-                              return RecentReportsSection(
-                                reports: mappedReports,
-                                onViewAllTap: () => _selectTab(1),
-                                onReportTap: (index) {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ReportDetailPage(
-                                        report: filteredReports[index],
-                                      ),
+                                      ],
                                     ),
                                   );
-                                },
-                              );
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 112),
-                    ],
+                                }
+
+                                final mappedReports = filteredReports.map((r) {
+                                  return {
+                                    'room': '${r.roomName} • ${r.roomCode}',
+                                    'title': r.title,
+                                    'category': r.category,
+                                    'date': _formatDate(r.createdAt),
+                                    'status': r.status,
+                                    'imageUrl': r.imageUrl,
+                                  };
+                                }).toList();
+
+                                return RecentReportsSection(
+                                  reports: mappedReports,
+                                  onViewAllTap: () => _selectTab(1),
+                                  onReportTap: (index) {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => ReportDetailPage(
+                                          report: filteredReports[index],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                );
+                              },
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 112),
+                      ],
+                    ),
                   ),
                 ),
               ),

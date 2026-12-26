@@ -4,7 +4,9 @@ import '../../core/app_colors.dart';
 import '../../core/smooth_route.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 import 'admin_info_page.dart';
 import 'admin_profile_page.dart';
 import 'admin_report_detail_page.dart';
@@ -27,6 +29,10 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
   void initState() {
     super.initState();
     _reportsStream = _reportService.streamAllReports();
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   String _formatShortDate(DateTime date) {
@@ -89,54 +95,67 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   doneCount: doneCount,
                 ),
                 Expanded(
-                  child: snapshot.connectionState == ConnectionState.waiting
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.primaryTeal,
+                  child:
+                      !snapshot.hasData &&
+                          snapshot.connectionState == ConnectionState.waiting
+                      ? const SingleChildScrollView(
+                          physics: NeverScrollableScrollPhysics(),
+                          child: ReportListSkeleton(
+                            itemCount: 5,
+                            padding: EdgeInsets.fromLTRB(20, 16, 20, 20),
                           ),
                         )
-                      : ListView(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
-                          children: [
-                            _buildFilterTabs(),
-                            const SizedBox(height: 18),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Laporan Masuk',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textDark,
-                                  ),
-                                ),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  child: Text(
-                                    '${filteredReports.length} laporan',
-                                    key: ValueKey<int>(filteredReports.length),
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: AppColors.textGrey,
+                      : CampusRefreshWrapper(
+                          topOffset: 10,
+                          onRefresh: _handleRefresh,
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 112),
+                            children: [
+                              _buildFilterTabs(),
+                              const SizedBox(height: 18),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Laporan Masuk',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textDark,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            if (filteredReports.isEmpty)
-                              _buildEmptyState()
-                            else
-                              ...List.generate(
-                                filteredReports.length,
-                                (index) => _buildAnimatedReportCard(
-                                  filteredReports[index],
-                                  index,
-                                ),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    child: Text(
+                                      '${filteredReports.length} laporan',
+                                      key: ValueKey<int>(
+                                        filteredReports.length,
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.textGrey,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                          ],
+                              const SizedBox(height: 12),
+                              if (filteredReports.isEmpty)
+                                _buildEmptyState()
+                              else
+                                ...List.generate(
+                                  filteredReports.length,
+                                  (index) => _buildAnimatedReportCard(
+                                    filteredReports[index],
+                                    index,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                 ),
               ],
@@ -355,7 +374,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     final filters = ['Semua', 'Pending', 'Diproses', 'Selesai'];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
+      physics: const ClampingScrollPhysics(),
       child: Row(
         children: filters.map((filter) {
           final isSelected = _selectedFilter == filter;

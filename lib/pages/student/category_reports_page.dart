@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
+import '../../widgets/campus_refresh_wrapper.dart';
 import '../../widgets/student/facility_category_grid.dart';
 import 'report_detail.dart';
 
@@ -34,6 +36,10 @@ class _CategoryReportsPageState extends State<CategoryReportsPage> {
     super.initState();
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     _reportsStream = _reportService.streamUserReports(uid);
+  }
+
+  Future<void> _handleRefresh() async {
+    await Future<void>.delayed(const Duration(milliseconds: 700));
   }
 
   String _formatDate(DateTime date) {
@@ -91,9 +97,14 @@ class _CategoryReportsPageState extends State<CategoryReportsPage> {
         child: StreamBuilder<List<ReportModel>>(
           stream: _reportsStream,
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppColors.primaryTeal),
+            if (!snapshot.hasData &&
+                snapshot.connectionState == ConnectionState.waiting) {
+              return const SingleChildScrollView(
+                physics: NeverScrollableScrollPhysics(),
+                child: ReportListSkeleton(
+                  itemCount: 5,
+                  padding: EdgeInsets.fromLTRB(20, 20, 20, 28),
+                ),
               );
             }
 
@@ -118,7 +129,7 @@ class _CategoryReportsPageState extends State<CategoryReportsPage> {
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
+                    physics: const ClampingScrollPhysics(),
                     child: Row(
                       children: filters.map((filter) {
                         final isSelected = _selectedStatus == filter;
@@ -175,18 +186,37 @@ class _CategoryReportsPageState extends State<CategoryReportsPage> {
                   ),
                 ),
                 Expanded(
-                  child: filteredReports.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.separated(
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
-                          itemCount: filteredReports.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            return _buildReportCard(filteredReports[index]);
-                          },
-                        ),
+                  child: CampusRefreshWrapper(
+                    topOffset: 8,
+                    onRefresh: _handleRefresh,
+                    child: filteredReports.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
+                                  physics: const AlwaysScrollableScrollPhysics(
+                                    parent: ClampingScrollPhysics(),
+                                  ),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      minHeight: constraints.maxHeight,
+                                    ),
+                                    child: _buildEmptyState(),
+                                  ),
+                                ),
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                            itemCount: filteredReports.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              return _buildReportCard(filteredReports[index]);
+                            },
+                          ),
+                  ),
                 ),
               ],
             );

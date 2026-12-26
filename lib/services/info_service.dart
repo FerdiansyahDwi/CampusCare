@@ -6,6 +6,8 @@ class CampusInfoModel {
   final String content;
   final String author;
   final DateTime createdAt;
+  final DateTime? updatedAt;
+  final String updatedBy;
 
   CampusInfoModel({
     required this.id,
@@ -13,24 +15,30 @@ class CampusInfoModel {
     required this.content,
     required this.author,
     required this.createdAt,
+    this.updatedAt,
+    this.updatedBy = '',
   });
 
   factory CampusInfoModel.fromDoc(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
-    final ts = data['createdAt'] as Timestamp?;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+    final ts = data['createdAt'];
+    final updTs = data['updatedAt'];
     return CampusInfoModel(
       id: doc.id,
-      title: data['title'] ?? '',
-      content: data['content'] ?? '',
-      author: data['author'] ?? 'Admin Sarpras',
-      createdAt: ts?.toDate() ?? DateTime.now(),
+      title: (data['title'] ?? '').toString(),
+      content: (data['content'] ?? '').toString(),
+      author: (data['author'] ?? 'Admin Sarpras').toString(),
+      createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+      updatedAt: updTs is Timestamp ? updTs.toDate() : null,
+      updatedBy: (data['updatedBy'] ?? '').toString(),
     );
   }
 }
 
 class InfoService {
-  final CollectionReference _infoRef =
-      FirebaseFirestore.instance.collection('campus_infos');
+  final CollectionReference _infoRef = FirebaseFirestore.instance.collection(
+    'campus_infos',
+  );
 
   Stream<List<CampusInfoModel>> streamInfos() {
     return _infoRef
@@ -39,16 +47,35 @@ class InfoService {
         .map((snap) => snap.docs.map(CampusInfoModel.fromDoc).toList());
   }
 
-  Future<void> addInfo({
+  Future<String> addInfo({
     required String title,
     required String content,
     String author = 'Admin Sarpras',
   }) async {
-    await _infoRef.add({
+    final cleanAuthor = author.trim().isNotEmpty
+        ? author.trim()
+        : 'Admin Sarpras';
+    final docRef = await _infoRef.add({
       'title': title.trim(),
       'content': content.trim(),
-      'author': author,
+      'author': cleanAuthor,
+      'updatedBy': '',
       'createdAt': FieldValue.serverTimestamp(),
+    });
+    return docRef.id;
+  }
+
+  Future<void> updateInfo({
+    required String id,
+    required String title,
+    required String content,
+    String updatedBy = '',
+  }) async {
+    await _infoRef.doc(id).update({
+      'title': title.trim(),
+      'content': content.trim(),
+      'updatedBy': updatedBy.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 

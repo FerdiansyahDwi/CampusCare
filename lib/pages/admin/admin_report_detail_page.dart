@@ -1,13 +1,17 @@
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/cloudinary_service.dart';
+import '../../services/offline_report_service.dart';
 import '../../services/realtime_notification_watcher.dart';
 import '../../services/report_service.dart';
+import '../../services/user_service.dart';
+import '../../widgets/campus_care_loader.dart';
 import '../../widgets/success_report_dialog.dart';
 
 class AdminReportDetailPage extends StatefulWidget {
@@ -22,9 +26,12 @@ class AdminReportDetailPage extends StatefulWidget {
 class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
   final CloudinaryService _cloudinaryService = CloudinaryService();
   final ReportService _reportService = ReportService();
+  final UserService _userService = UserService();
+  final OfflineReportService _offlineService = OfflineReportService.instance;
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _noteController = TextEditingController();
 
+  late final Stream<ReportModel?> _reportStream;
   late String _selectedStatus;
   late String _existingRepairImageUrl;
   File? _selectedRepairImage;
@@ -34,6 +41,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
   @override
   void initState() {
     super.initState();
+    _reportStream = _reportService.streamReportById(widget.report.id);
     _selectedStatus = widget.report.status;
     _noteController.text = widget.report.adminNote;
     _existingRepairImageUrl = widget.report.repairImageUrl;
@@ -149,130 +157,247 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
     );
   }
 
-  Future<void> _handleSaveRepair() async {
+  Future<({String uid, String name, String role})>
+  _resolveAdminIdentity() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return (uid: '', name: 'Admin Sarpras', role: 'Admin Sarpras');
+    }
+
+    String adminName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : 'Admin Sarpras';
+    String adminRole = 'Admin Sarpras';
+
+    try {
+      final profile = await _userService
+          .getUserProfile(user.uid)
+          .timeout(const Duration(seconds: 6));
+      if (profile != null) {
+        if (profile.name.trim().isNotEmpty) {
+          adminName = profile.name.trim();
+        }
+        final rawRole = profile.role.trim();
+        if (rawRole.isNotEmpty && rawRole.toLowerCase() != 'admin') {
+          adminRole = rawRole;
+        }
+      }
+    } catch (_) {}
+
+    return (uid: user.uid, name: adminName, role: adminRole);
+  }
+
+  Future<void> _handleSaveRepair(ReportModel liveReport) async {
     setState(() {
       _isSaving = true;
-      _loadingText = _selectedRepairImage != null
-          ? 'Mengunggah foto...'
-          : 'Menyimpan...';
+      _loadingText = 'Memeriksa koneksi...';
     });
 
     try {
-      String repairImageUrl = _existingRepairImageUrl;
+      final hasNet = await _offlineService.hasInternetConnection();
+      if (!hasNet) {
+        if (!mounted) return;
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Tidak ada koneksi internet. Periksa jaringan kamu.',
+            ),
+            backgroundColor: Colors.orange.shade800,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      final admin = await _resolveAdminIdentity();
+
+      String repairImageUrl = _existingRepairImageUrl.isNotEmpty
+          ? _existingRepairImageUrl
+          : liveReport.repairImageUrl;
       if (_selectedRepairImage != null) {
+        if (!mounted) return;
+        setState(() => _loadingText = 'Mengunggah foto bukti...');
         repairImageUrl = await _cloudinaryService.uploadImage(
           _selectedRepairImage!,
         );
-        if (!mounted) return;
-        setState(() => _loadingText = 'Menyimpan perubahan...');
       }
 
-      await _reportService.updateReportStatus(
-        reportId: widget.report.id,
-        newStatus: _selectedStatus,
-        repairImageUrl: repairImageUrl,
-        adminNote: _noteController.text.trim(),
-      );
+      if (!mounted) return;
+      setState(() => _loadingText = 'Menyimpan perubahan...');
 
-      // Kirim notifikasi balasan ke Firestore agar muncul di halaman Notifikasi
-      // & memicu notif sistem di HP pelapor
-      await RealtimeNotificationWatcher.sendAdminReplyNotification(
-        userId: widget.report.userId,
-        reportId: widget.report.id,
-        reportTitle: widget.report.title,
-        roomName: widget.report.roomName.isNotEmpty
-            ? widget.report.roomName
-            : 'Ruang ${widget.report.roomCode}',
-        newStatus: _selectedStatus,
-        adminNote: _noteController.text.trim(),
-        adminPhotoUrl: repairImageUrl,
-      );
+      await _reportService
+          .updateReportStatus(
+            reportId: liveReport.id,
+            newStatus: _selectedStatus,
+            repairImageUrl: repairImageUrl,
+            adminNote: _noteController.text.trim(),
+            handledByUid: admin.uid,
+            handledByName: admin.name,
+            handledByRole: admin.role,
+          )
+          .timeout(const Duration(seconds: 15));
+
+      try {
+        await RealtimeNotificationWatcher.sendAdminReplyNotification(
+          userId: liveReport.userId,
+          reportId: liveReport.id,
+          reportTitle: liveReport.title,
+          roomName: liveReport.roomName.isNotEmpty
+              ? liveReport.roomName
+              : 'Ruang ${liveReport.roomCode}',
+          newStatus: _selectedStatus,
+          adminNote: _noteController.text.trim(),
+          adminPhotoUrl: repairImageUrl,
+          handledByUid: admin.uid,
+          handledByName: admin.name,
+          handledByRole: admin.role,
+        ).timeout(const Duration(seconds: 8));
+      } catch (_) {}
 
       if (!mounted) return;
+      setState(() => _isSaving = false);
+
       await SuccessReportDialog.show(
         context,
         title: 'Status Berhasil Diperbarui!',
         message:
-            'Laporan "${widget.report.title}" diubah menjadi "$_selectedStatus" dan notifikasi telah dikirim ke pelapor.',
-        autoCloseDuration: const Duration(milliseconds: 2000),
+            'Laporan "${liveReport.title}" diubah menjadi "$_selectedStatus" oleh ${admin.name}. Notifikasi telah dikirim ke pelapor.',
+        autoCloseDuration: const Duration(milliseconds: 2200),
       );
       if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
+      setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal menyimpan perubahan: $e'),
           backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
         ),
       );
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const Text(
-          'Detail & Tindak Lanjut',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: AppColors.primaryTeal,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-        children: [
-          _buildDamageInfoCard(),
-          const SizedBox(height: 18),
-          _buildStatusControlCard(),
-          const SizedBox(height: 18),
-          _buildRepairPhotoCard(),
-          const SizedBox(height: 18),
-          _buildTechnicianNoteCard(),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: _isSaving ? null : _handleSaveRepair,
+  Widget _buildDeletedState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.delete_outline_rounded,
+              size: 56,
+              color: Colors.grey.shade500,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Laporan Telah Dihapus',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Pelapor telah menghapus atau membatalkan laporan ini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: AppColors.textGrey),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryTeal,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : const Icon(Icons.check_circle_outline_rounded),
-              label: Text(
-                _isSaving ? _loadingText : 'Simpan & Beri Tahu Pelapor',
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: const Text('Kembali'),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildDamageInfoCard() {
-    final status = widget.report.status;
+  @override
+  Widget build(BuildContext context) {
+    return CampusCareLoadingOverlay(
+      isLoading: _isSaving,
+      message: _loadingText,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          title: const Text(
+            'Detail & Tindak Lanjut',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: AppColors.primaryTeal,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        body: StreamBuilder<ReportModel?>(
+          stream: _reportStream,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.active &&
+                !snapshot.hasError &&
+                snapshot.data == null &&
+                !_isSaving) {
+              return _buildDeletedState();
+            }
+
+            final liveReport = snapshot.data ?? widget.report;
+
+            return ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              children: [
+                _buildDamageInfoCard(liveReport),
+                const SizedBox(height: 18),
+                _buildStatusControlCard(),
+                const SizedBox(height: 18),
+                _buildRepairPhotoCard(liveReport),
+                const SizedBox(height: 18),
+                _buildTechnicianNoteCard(),
+                const SizedBox(height: 24),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _isSaving
+                        ? null
+                        : () => _handleSaveRepair(liveReport),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryTeal,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    label: const Text(
+                      'Simpan & Beri Tahu Pelapor',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDamageInfoCard(ReportModel report) {
+    final status = report.status;
     Color badgeBg;
     Color badgeText;
     if (status == 'Diproses') {
@@ -286,9 +411,9 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
       badgeText = const Color(0xFFE65100);
     }
 
-    final roomTitle = widget.report.roomName.isNotEmpty
-        ? '${widget.report.roomCode} • ${widget.report.roomName}'
-        : widget.report.roomCode;
+    final roomTitle = report.roomName.isNotEmpty
+        ? '${report.roomCode} • ${report.roomName}'
+        : report.roomCode;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -308,9 +433,9 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: widget.report.imageUrl.isNotEmpty
+            child: report.imageUrl.isNotEmpty
                 ? Image.network(
-                    widget.report.imageUrl,
+                    report.imageUrl,
                     height: 185,
                     width: double.infinity,
                     fit: BoxFit.cover,
@@ -357,7 +482,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            widget.report.category,
+            report.category,
             style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.bold,
@@ -366,7 +491,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            widget.report.title,
+            report.title,
             style: const TextStyle(
               fontSize: 13.5,
               color: AppColors.textDark,
@@ -384,7 +509,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '${widget.report.userName} (${widget.report.nim}) • ${_formatDate(widget.report.createdAt)}',
+                  '${report.userName} (${report.nim}) • ${_formatDate(report.createdAt)}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textGrey,
@@ -393,6 +518,38 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
               ),
             ],
           ),
+          if (report.handledByName.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.primaryTeal.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.admin_panel_settings_rounded,
+                    size: 16,
+                    color: AppColors.primaryTeal,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      report.updatedAt != null
+                          ? 'Terakhir ditangani: ${report.handledByName} • ${_formatDate(report.updatedAt!)}'
+                          : 'Terakhir ditangani: ${report.handledByName}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryTeal,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -491,9 +648,12 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
     );
   }
 
-  Widget _buildRepairPhotoCard() {
+  Widget _buildRepairPhotoCard(ReportModel liveReport) {
     final hasNewPhoto = _selectedRepairImage != null;
-    final hasExistingPhoto = _existingRepairImageUrl.isNotEmpty;
+    final remotePhotoUrl = _existingRepairImageUrl.isNotEmpty
+        ? _existingRepairImageUrl
+        : liveReport.repairImageUrl;
+    final hasExistingPhoto = remotePhotoUrl.isNotEmpty;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -581,7 +741,7 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: Image.network(
-                _existingRepairImageUrl,
+                remotePhotoUrl,
                 height: 185,
                 width: double.infinity,
                 fit: BoxFit.cover,

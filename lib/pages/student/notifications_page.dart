@@ -13,6 +13,7 @@ import '../../widgets/campus_pattern_background.dart';
 import '../../widgets/campus_refresh_wrapper.dart';
 import '../../widgets/success_report_dialog.dart';
 import 'report_detail.dart';
+import 'campus_info_page.dart';
 
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
@@ -314,6 +315,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (_openingNotifId != null) return;
 
     unawaited(_markAsRead(doc));
+
+    final type = (data['type'] ?? '').toString();
+    if (type == 'campus_info') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CampusInfoPage(showBackButton: true)),
+      );
+      return;
+    }
 
     final reportId = (data['reportId'] ?? '').toString().trim();
     if (reportId.isEmpty) {
@@ -959,7 +969,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final isRead = data['isRead'] != false;
     final createdAt = _parseDate(data['createdAt']);
     final isOpening = _openingNotifId == doc.id;
-    final hasReportLink = reportId.isNotEmpty;
+    final hasReportLink = reportId.isNotEmpty || type == 'campus_info';
     final isSelected = _selectedIds.contains(doc.id);
 
     final bool isAdminReply =
@@ -991,7 +1001,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
         badgeBg = const Color(0xFFFFF3E0);
         badgeText = const Color(0xFFE65100);
       }
-    }
+    } else if (type == 'campus_info') {
+        iconData = Icons.campaign_rounded;
+        iconBg = const Color(0xFFFFF8E1);
+        iconColor = const Color(0xFFE65100);
+        badgeBg = const Color(0xFFFFF8E1);
+        badgeText = const Color(0xFFE65100);
+      }
 
     final Color cardBg = isSelected
         ? const Color(0xFFEAF5F3)
@@ -1222,12 +1238,14 @@ class _NotificationsPageState extends State<NotificationsPage> {
                               ),
                             )
                           else if (hasReportLink)
-                            const Row(
+                            Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Lihat laporan',
-                                  style: TextStyle(
+                                  type == 'campus_info'
+                                      ? 'Lihat info'
+                                      : 'Lihat laporan',
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.primaryTeal,

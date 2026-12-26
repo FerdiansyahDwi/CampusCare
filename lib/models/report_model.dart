@@ -6,14 +6,20 @@ class ReportModel {
   final String userName;
   final String nim;
   final String roomCode; // Contoh: "R-301" (hasil scan QR)
-  final String roomName; // Contoh: "Lab Komputer 1" (otomatis dari Firestore)
-  final String category; // Listrik, AC, Proyektor, Furnitur, Jaringan, Lainnya
+  final String roomName; // Contoh: "Lab Komputer 1"
+  final String category; // AC, Kursi, Lampu, Proyektor, Lainnya
   final String title; // Deskripsi keluhan mahasiswa
   final String status; // "Belum Terkirim", "Pending", "Diproses", "Selesai"
   final String imageUrl; // URL foto bukti kerusakan dari mahasiswa
-  final String repairImageUrl; // URL foto bukti perbaikan dari admin (kosong jika belum selesai)
+  final String repairImageUrl; // URL foto bukti perbaikan dari admin
   final String adminNote; // Catatan tindak lanjut admin (opsional)
   final DateTime createdAt;
+
+  // Identitas petugas/admin yang menangani laporan
+  final String handledByUid;
+  final String handledByName;
+  final String handledByRole;
+  final DateTime? updatedAt;
 
   // Properti lokal khusus antrean offline (tidak ikut disimpan ke Firestore)
   final bool isOfflinePending;
@@ -35,6 +41,10 @@ class ReportModel {
     this.repairImageUrl = '',
     this.adminNote = '',
     required this.createdAt,
+    this.handledByUid = '',
+    this.handledByName = '',
+    this.handledByRole = '',
+    this.updatedAt,
     this.isOfflinePending = false,
     this.localImagePath = '',
     this.syncStatus = 'synced',
@@ -55,6 +65,10 @@ class ReportModel {
     String? repairImageUrl,
     String? adminNote,
     DateTime? createdAt,
+    String? handledByUid,
+    String? handledByName,
+    String? handledByRole,
+    DateTime? updatedAt,
     bool? isOfflinePending,
     String? localImagePath,
     String? syncStatus,
@@ -74,6 +88,10 @@ class ReportModel {
       repairImageUrl: repairImageUrl ?? this.repairImageUrl,
       adminNote: adminNote ?? this.adminNote,
       createdAt: createdAt ?? this.createdAt,
+      handledByUid: handledByUid ?? this.handledByUid,
+      handledByName: handledByName ?? this.handledByName,
+      handledByRole: handledByRole ?? this.handledByRole,
+      updatedAt: updatedAt ?? this.updatedAt,
       isOfflinePending: isOfflinePending ?? this.isOfflinePending,
       localImagePath: localImagePath ?? this.localImagePath,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -81,18 +99,15 @@ class ReportModel {
     );
   }
 
-  // Konversi dokumen Firestore menjadi objek ReportModel
+  static DateTime? _parseNullableDate(dynamic raw) {
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+    return null;
+  }
+
   factory ReportModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
-    final rawCreated = data['createdAt'];
-    DateTime createdAt;
-    if (rawCreated is Timestamp) {
-      createdAt = rawCreated.toDate();
-    } else if (rawCreated is DateTime) {
-      createdAt = rawCreated;
-    } else {
-      createdAt = DateTime.now();
-    }
+    final createdAt = _parseNullableDate(data['createdAt']) ?? DateTime.now();
 
     return ReportModel(
       id: doc.id,
@@ -108,10 +123,13 @@ class ReportModel {
       repairImageUrl: (data['repairImageUrl'] ?? '').toString(),
       adminNote: (data['adminNote'] ?? '').toString(),
       createdAt: createdAt,
+      handledByUid: (data['handledByUid'] ?? '').toString(),
+      handledByName: (data['handledByName'] ?? '').toString(),
+      handledByRole: (data['handledByRole'] ?? '').toString(),
+      updatedAt: _parseNullableDate(data['updatedAt']),
     );
   }
 
-  // Konversi objek ReportModel menjadi Map untuk disimpan ke Firestore
   Map<String, dynamic> toMap() {
     return {
       'userId': userId,
@@ -125,11 +143,14 @@ class ReportModel {
       'imageUrl': imageUrl,
       'repairImageUrl': repairImageUrl,
       'adminNote': adminNote,
+      'handledByUid': handledByUid,
+      'handledByName': handledByName,
+      'handledByRole': handledByRole,
+      if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
       'createdAt': Timestamp.fromDate(createdAt),
     };
   }
 
-  // Konversi ke Map SQLite untuk antrean offline
   Map<String, dynamic> toLocalMap() {
     return {
       'id': id,
@@ -148,7 +169,6 @@ class ReportModel {
     };
   }
 
-  // Konversi baris SQLite menjadi objek ReportModel berstatus "Belum Terkirim"
   factory ReportModel.fromLocalMap(Map<String, dynamic> map) {
     final millis =
         (map['createdAt'] as num?)?.toInt() ??

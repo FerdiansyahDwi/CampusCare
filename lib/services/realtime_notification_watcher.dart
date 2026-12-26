@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'notification_service.dart';
+import 'user_service.dart';
 
 typedef ShowLocalNotifCallback = Future<void> Function({
   required int id,
@@ -11,8 +12,8 @@ typedef ShowLocalNotifCallback = Future<void> Function({
 });
 
 /// Watcher Firestore real-time untuk:
-/// 1) Admin  : mendapat notif sistem saat laporan baru dari mahasiswa masuk
-/// 2) User   : mendapat notif sistem saat admin mengubah status / membalas laporan
+/// 1) Admin : notif sistem saat laporan baru masuk
+/// 2) User  : notif sistem saat admin membalas laporan / menerbitkan info kampus
 class RealtimeNotificationWatcher {
   RealtimeNotificationWatcher._();
   static final RealtimeNotificationWatcher instance =
@@ -32,9 +33,6 @@ class RealtimeNotificationWatcher {
 
   int _safeNotifId(String seed) => seed.hashCode & 0x7fffffff;
 
-  /// Mulai memantau laporan baru masuk untuk perangkat Admin.
-  /// Parameter `onNotify` tetap opsional demi kompatibilitas pemanggil lama;
-  /// popup dikirim langsung lewat NotificationService agar payload ikut terbawa.
   void startAdminReportWatcher({
     required String adminUid,
     ShowLocalNotifCallback? onNotify,
@@ -53,7 +51,9 @@ class RealtimeNotificationWatcher {
         for (final doc in snapshot.docs) {
           _seenReportIds.add(doc.id);
         }
-        _isAdminInitialLoad = false;
+        if (!snapshot.metadata.isFromCache) {
+          _isAdminInitialLoad = false;
+        }
         return;
       }
 
@@ -91,8 +91,6 @@ class RealtimeNotificationWatcher {
     }, onError: (_) {});
   }
 
-  /// Mulai memantau balasan/perubahan status dari Admin untuk perangkat User.
-  /// Melewati notif kirim laporan agar tidak dobel dengan notif lokal.
   void startStudentReplyWatcher({
     required String studentUid,
     ShowLocalNotifCallback? onNotify,
@@ -113,7 +111,9 @@ class RealtimeNotificationWatcher {
             for (final doc in snapshot.docs) {
               _seenNotifIds.add(doc.id);
             }
-            _isStudentInitialLoad = false;
+            if (!snapshot.metadata.isFromCache) {
+              _isStudentInitialLoad = false;
+            }
             return;
           }
 
@@ -128,9 +128,11 @@ class RealtimeNotificationWatcher {
             final type = (data['type'] ?? '').toString();
             final title = (data['title'] ?? 'Pembaruan Laporan').toString();
 
-            // Cegah notif dobel saat user sendiri mengirim laporan
+            // Cegah notif dobel untuk aksi yang sudah memicu notif lokal langsung
             if (type == 'report_sent' ||
                 type == 'create' ||
+                type == 'edit' ||
+                type == 'delete' ||
                 title.trim().toLowerCase() == 'laporan terkirim') {
               continue;
             }
@@ -141,12 +143,18 @@ class RealtimeNotificationWatcher {
                         'Status laporan diperbarui.')
                     .toString();
 
+            final infoId = (data['infoId'] ?? '').toString().trim();
             final reportId = (data['reportId'] ?? '').toString().trim();
-            final payload = NotificationService.buildPayload(
-              targetRole: 'student',
-              reportId: reportId,
-              notifDocId: doc.id,
-            );
+            final payload = type == 'campus_info'
+                ? NotificationService.buildInfoPayload(
+                    infoId: infoId.isNotEmpty ? infoId : doc.id,
+                    notifDocId: doc.id,
+                  )
+                : NotificationService.buildPayload(
+                    targetRole: 'student',
+                    reportId: reportId,
+                    notifDocId: doc.id,
+                  );
 
             unawaited(
               NotificationService().showLocalPopup(
@@ -160,8 +168,7 @@ class RealtimeNotificationWatcher {
         }, onError: (_) {});
   }
 
-  /// Simpan notifikasi balasan Admin ke Firestore saat status laporan diubah.
-  /// Otomatis muncul di halaman Notifikasi User & memicu notif sistem di HP User.
+  /// Notifikasi balasan Admin ke pelapor (beserta identitas petugas yang menangani).
   static Future<void> sendAdminReplyNotification({
     required String userId,
     required String reportId,
@@ -170,6 +177,9 @@ class RealtimeNotificationWatcher {
     required String newStatus,
     String adminNote = '',
     String adminPhotoUrl = '',
+    String handledByUid = '',
+    String handledByName = '',
+    String handledByRole = '',
   }) async {
     if (userId.trim().isEmpty) return;
 
@@ -193,9 +203,13 @@ class RealtimeNotificationWatcher {
             'Status laporan "$reportTitle" di $roomName diubah menjadi $newStatus.';
     }
 
+    final cleanAdmin = handledByName.trim();
     final cleanNote = adminNote.trim();
     final cleanPhoto = adminPhotoUrl.trim();
     final buffer = StringBuffer(baseMessage);
+    if (cleanAdmin.isNotEmpty) {
+      buffer.write(' Ditangani oleh $cleanAdmin.');
+    }
     if (cleanNote.isNotEmpty) {
       buffer.write(' Catatan: "$cleanNote".');
     }
@@ -214,9 +228,57 @@ class RealtimeNotificationWatcher {
       'roomName': roomName,
       'adminNote': cleanNote,
       'adminPhotoUrl': cleanPhoto,
+      'handledByUid': handledByUid.trim(),
+      'handledByName': cleanAdmin,
+      'handledByRole': handledByRole.trim(),
       'isRead': false,
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Broadcast notifikasi Info Kampus baru ke seluruh user non-admin.
+  static Future<int> sendCampusInfoNotification({
+    required String infoId,
+    required String title,
+    required String content,
+    String author = 'Admin Sarpras',
+  }) async {
+    final studentIds = await UserService().getStudentUserIds();
+    if (studentIds.isEmpty) return 0;
+
+    final cleanAuthor = author.trim().isNotEmpty
+        ? author.trim()
+        : 'Admin Sarpras';
+    final cleanContent = content.trim();
+    final shortContent = cleanContent.length > 140
+        ? '${cleanContent.substring(0, 140)}...'
+        : cleanContent;
+
+    final firestore = FirebaseFirestore.instance;
+    const chunkSize = 450;
+    for (var i = 0; i < studentIds.length; i += chunkSize) {
+      final batch = firestore.batch();
+      final end = (i + chunkSize < studentIds.length)
+          ? i + chunkSize
+          : studentIds.length;
+      for (var j = i; j < end; j++) {
+        final notifRef = firestore.collection('notifications').doc();
+        batch.set(notifRef, {
+          'userId': studentIds[j],
+          'reportId': '',
+          'infoId': infoId,
+          'type': 'campus_info',
+          'title': 'Info Kampus: ${title.trim()}',
+          'message': '$shortContent — Oleh: $cleanAuthor',
+          'author': cleanAuthor,
+          'isRead': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+
+    return studentIds.length;
   }
 
   void stopAdmin() {

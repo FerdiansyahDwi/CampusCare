@@ -555,7 +555,11 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${report.userName} • ${_formatShortDate(report.createdAt)}',
+                        report.handledByName.isNotEmpty
+                            ? '${report.userName} • ${_formatShortDate(report.createdAt)}\nDitangani: ${report.handledByName}'
+                            : '${report.userName} • ${_formatShortDate(report.createdAt)}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textGrey,

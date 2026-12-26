@@ -45,7 +45,6 @@ class ReportService {
                 emitMerged();
               },
               onError: (_, _) {
-                // Tetap hidupkan stream agar antrean lokal tetap tampil saat offline
                 hasRemote = true;
                 emitMerged();
               },
@@ -74,6 +73,17 @@ class ReportService {
     return controller.stream;
   }
 
+  // 1b. STREAM SATU LAPORAN (real-time di halaman detail User & Admin)
+  Stream<ReportModel?> streamReportById(String reportId) {
+    final cleanId = reportId.trim();
+    if (cleanId.isEmpty) return Stream.value(null);
+
+    return _reportsRef.doc(cleanId).snapshots().map((doc) {
+      if (!doc.exists || doc.data() == null) return null;
+      return ReportModel.fromFirestore(doc);
+    });
+  }
+
   // 2. STREAM ADMIN: Ambil semua laporan masuk dari seluruh mahasiswa
   Stream<List<ReportModel>> streamAllReports() {
     return _reportsRef
@@ -100,7 +110,7 @@ class ReportService {
   // Generate ID Firestore secara lokal (tanpa butuh internet)
   String generateReportId() => _reportsRef.doc().id;
 
-  // Ambil satu laporan berdasarkan ID (untuk navigasi dari notifikasi)
+  // Ambil satu laporan berdasarkan ID (untuk navigasi notifikasi & validasi status)
   Future<ReportModel?> getReportById(String reportId) async {
     final cleanId = reportId.trim();
     if (cleanId.isEmpty) return null;
@@ -128,19 +138,34 @@ class ReportService {
     await _reportsRef.doc(reportId).delete();
   }
 
-  // 6. UPDATE ADMIN: Ubah status laporan (Diproses / Selesai) + foto bukti perbaikan
+  // 6. UPDATE ADMIN: Ubah status + foto bukti + catatan + identitas petugas
   Future<void> updateReportStatus({
     required String reportId,
     required String newStatus,
     String? repairImageUrl,
     String? adminNote,
+    String? handledByUid,
+    String? handledByName,
+    String? handledByRole,
   }) async {
-    final Map<String, dynamic> updates = {'status': newStatus};
+    final Map<String, dynamic> updates = {
+      'status': newStatus,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
     if (repairImageUrl != null && repairImageUrl.isNotEmpty) {
       updates['repairImageUrl'] = repairImageUrl;
     }
     if (adminNote != null) {
       updates['adminNote'] = adminNote.trim();
+    }
+    if (handledByUid != null && handledByUid.trim().isNotEmpty) {
+      updates['handledByUid'] = handledByUid.trim();
+    }
+    if (handledByName != null && handledByName.trim().isNotEmpty) {
+      updates['handledByName'] = handledByName.trim();
+    }
+    if (handledByRole != null && handledByRole.trim().isNotEmpty) {
+      updates['handledByRole'] = handledByRole.trim();
     }
     await _reportsRef.doc(reportId).update(updates);
   }

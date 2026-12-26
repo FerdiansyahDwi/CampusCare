@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../pages/admin/admin_report_detail_page.dart';
+import '../pages/student/campus_info_page.dart';
 import '../pages/student/report_detail.dart';
 import 'report_service.dart';
 import 'user_service.dart';
@@ -14,9 +15,11 @@ class AppNotification {
   final String id;
   final String userId;
   final String reportId;
+  final String infoId;
   final String title;
   final String message;
-  final String type; // 'create', 'update', 'delete', 'status'
+  final String
+  type; // 'create', 'edit', 'delete', 'status_update', 'campus_info'
   final DateTime createdAt;
   final bool isRead;
 
@@ -24,6 +27,7 @@ class AppNotification {
     required this.id,
     required this.userId,
     this.reportId = '',
+    this.infoId = '',
     required this.title,
     required this.message,
     required this.type,
@@ -32,17 +36,18 @@ class AppNotification {
   });
 
   factory AppNotification.fromDoc(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
-    final ts = data['createdAt'] as Timestamp?;
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+    final ts = data['createdAt'];
     return AppNotification(
       id: doc.id,
-      userId: data['userId'] ?? '',
+      userId: (data['userId'] ?? '').toString(),
       reportId: (data['reportId'] ?? '').toString(),
-      title: data['title'] ?? '',
-      message: data['message'] ?? '',
-      type: data['type'] ?? 'update',
-      createdAt: ts?.toDate() ?? DateTime.now(),
-      isRead: data['isRead'] ?? false,
+      infoId: (data['infoId'] ?? '').toString(),
+      title: (data['title'] ?? '').toString(),
+      message: (data['message'] ?? '').toString(),
+      type: (data['type'] ?? 'update').toString(),
+      createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+      isRead: data['isRead'] == true,
     );
   }
 }
@@ -52,7 +57,6 @@ class NotificationService {
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  /// Dipasang di MaterialApp agar notif sistem bisa langsung membuka halaman detail
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
   static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
@@ -82,7 +86,19 @@ class NotificationService {
         : '$targetRole|$cleanReportId';
   }
 
-  /// Panggil sekali di main() agar izin, channel, & handler tap notif aktif
+  /// Format payload khusus Info Kampus: "info|<infoId>|<notifDocId>"
+  static String buildInfoPayload({
+    required String infoId,
+    String notifDocId = '',
+  }) {
+    final cleanInfoId = infoId.trim();
+    if (cleanInfoId.isEmpty) return '';
+    final cleanNotifId = notifDocId.trim();
+    return cleanNotifId.isNotEmpty
+        ? 'info|$cleanInfoId|$cleanNotifId'
+        : 'info|$cleanInfoId';
+  }
+
   Future<void> initLocalNotifications() async {
     if (_isInitialized) return;
 
@@ -93,14 +109,12 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onNotificationResponse,
     );
 
-    // Minta izin pop-up notifikasi (Android 13+)
     await _localPlugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >()
         ?.requestNotificationsPermission();
 
-    // Tangani jika aplikasi dibuka dari kondisi tertutup total lewat tap notif
     final launchDetails = await _localPlugin.getNotificationAppLaunchDetails();
     final launchPayload =
         launchDetails?.notificationResponse?.payload?.trim() ?? '';
@@ -117,7 +131,6 @@ class NotificationService {
     final payload = response.payload?.trim() ?? '';
     if (payload.isEmpty) return;
 
-    // Jika Navigator belum siap atau auth belum selesai, simpan dulu
     if (navigatorKey.currentState == null ||
         FirebaseAuth.instance.currentUser == null) {
       _pendingPayload = payload;
@@ -127,7 +140,6 @@ class NotificationService {
     unawaited(_openReportFromPayload(payload));
   }
 
-  /// Dipanggil dari AuthWrapper setelah masuk ke halaman Admin/Student
   void consumePendingNotification({required bool isAdmin}) {
     final pending = _pendingPayload;
     if (pending == null || pending.isEmpty) return;
@@ -145,21 +157,23 @@ class NotificationService {
     try {
       final parts = payload.split('|');
       String targetRole = '';
-      String reportId = '';
+      String entityId = '';
       String notifDocId = '';
 
-      if (parts.length >= 2 && (parts[0] == 'student' || parts[0] == 'admin')) {
+      if (parts.length >= 2 &&
+          (parts[0] == 'student' ||
+              parts[0] == 'admin' ||
+              parts[0] == 'info')) {
         targetRole = parts[0];
-        reportId = parts[1].trim();
+        entityId = parts[1].trim();
         if (parts.length >= 3) {
           notifDocId = parts[2].trim();
         }
       } else {
-        // Fallback jika payload hanya berisi reportId
-        reportId = payload.trim();
+        entityId = payload.trim();
       }
 
-      if (reportId.isEmpty) return;
+      if (entityId.isEmpty) return;
 
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser == null) {
@@ -167,9 +181,18 @@ class NotificationService {
         return;
       }
 
-      // Tandai dibaca tanpa menahan proses buka halaman
       if (notifDocId.isNotEmpty) {
         unawaited(markAsRead(notifDocId).catchError((_) {}));
+      }
+
+      if (targetRole == 'info') {
+        final nav = navigatorKey.currentState;
+        if (nav == null) {
+          _pendingPayload = payload;
+          return;
+        }
+        nav.push(MaterialPageRoute(builder: (_) => const CampusInfoPage(showBackButton: true)));
+        return;
       }
 
       bool isAdmin = forcedIsAdmin ?? false;
@@ -187,7 +210,7 @@ class NotificationService {
         return;
       }
 
-      final report = await ReportService().getReportById(reportId);
+      final report = await ReportService().getReportById(entityId);
       if (report == null) {
         _showInfoSnackBar('Laporan sudah tidak tersedia atau telah dihapus.');
         return;
@@ -210,7 +233,7 @@ class NotificationService {
 
       nav.push(MaterialPageRoute(builder: (_) => targetPage));
     } catch (_) {
-      _showInfoSnackBar('Gagal membuka detail laporan.');
+      _showInfoSnackBar('Gagal membuka detail notifikasi.');
     } finally {
       _isOpeningPayload = false;
     }
@@ -226,7 +249,6 @@ class NotificationService {
       );
   }
 
-  /// Tampilkan pop-up notifikasi di status bar atas HP
   Future<void> showLocalPopup({
     int? id,
     required String title,
@@ -256,7 +278,6 @@ class NotificationService {
     );
   }
 
-  /// Tambah notifikasi baru ke Firestore + langsung munculkan pop-up di HP
   Future<void> addNotification({
     required String userId,
     required String title,
@@ -288,7 +309,6 @@ class NotificationService {
     );
   }
 
-  /// Stream real-time notifikasi milik user (tanpa butuh composite index)
   Stream<List<AppNotification>> streamUserNotifications(String userId) {
     return _notifRef.where('userId', isEqualTo: userId).snapshots().map((snap) {
       final list = snap.docs.map(AppNotification.fromDoc).toList();
@@ -297,7 +317,6 @@ class NotificationService {
     });
   }
 
-  /// Tandai sudah dibaca
   Future<void> markAsRead(String notifId) async {
     await _notifRef.doc(notifId).update({'isRead': true});
   }

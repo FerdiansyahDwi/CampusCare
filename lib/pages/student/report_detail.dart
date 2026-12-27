@@ -860,8 +860,8 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
                   Expanded(
                     child: Text(
                       (isOfflinePending || isPending)
-                          ? 'Mode riwayat (hanya lihat). Untuk mengedit keluhan, buka dari halaman Home. Untuk menghapus, gunakan menu Pilih di halaman Riwayat.'
-                          : 'Mode riwayat (hanya lihat). Laporan berstatus "${report.status}" tidak dapat diubah.',
+    ? 'Mode riwayat (hanya lihat). Anda hanya dapat melihat detail laporan tanpa mengubah atau menghapus.'
+    : 'Mode riwayat (hanya lihat). Laporan berstatus "${report.status}" tidak dapat diubah.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textGrey,

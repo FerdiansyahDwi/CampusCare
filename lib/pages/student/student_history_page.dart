@@ -36,6 +36,7 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
     'Pending',
     'Diproses',
     'Selesai',
+    'Ditolak',
   ];
 
   @override
@@ -119,6 +120,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return 'Ditangani Teknisi';
       case 'Selesai':
         return 'Selesai diperbaiki';
+      case 'Ditolak':
+        return 'Laporan ditolak oleh admin';
       default:
         return '-';
     }
@@ -132,6 +135,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return const Color(0xFF0053DB);
       case 'Selesai':
         return const Color(0xFF006E2D);
+      case 'Ditolak':
+        return const Color(0xFFB3261E);
       default:
         return Colors.grey;
     }
@@ -145,6 +150,8 @@ class _StudentHistoryPageState extends State<StudentHistoryPage> {
         return const Color(0xFFDBE1FF);
       case 'Selesai':
         return const Color(0xFFC5FFC8);
+      case 'Ditolak':
+        return const Color(0xFFFDECEA);
       default:
         return Colors.grey.shade200;
     }

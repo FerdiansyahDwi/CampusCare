@@ -514,6 +514,9 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
         case 'selesai':
           statusColor = Colors.green;
           break;
+        case 'ditolak':
+          statusColor = Colors.red.shade700;
+          break;
         default:
           statusColor = Colors.amber.shade700;
       }
@@ -522,6 +525,7 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
     final bool showFollowUpCard =
         report.status == 'Diproses' ||
         report.status == 'Selesai' ||
+        report.status == 'Ditolak' ||
         report.repairImageUrl.isNotEmpty ||
         report.adminNote.isNotEmpty ||
         report.handledByName.isNotEmpty;
@@ -530,6 +534,8 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
         ? Colors.green
         : report.status == 'Diproses'
         ? Colors.blue.shade700
+        : report.status == 'Ditolak'
+        ? Colors.red.shade700
         : Colors.amber.shade800;
 
     return SingleChildScrollView(
@@ -731,6 +737,8 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
                             ? Icons.verified_rounded
                             : report.status == 'Diproses'
                             ? Icons.handyman_rounded
+                            : report.status == 'Ditolak'
+                            ? Icons.cancel_outlined
                             : Icons.update_rounded,
                         color: followUpAccent,
                         size: 20,
@@ -860,8 +868,8 @@ class _ReportDetailPageState extends State<ReportDetailPage> {
                   Expanded(
                     child: Text(
                       (isOfflinePending || isPending)
-    ? 'Mode riwayat (hanya lihat). Anda hanya dapat melihat detail laporan tanpa mengubah atau menghapus.'
-    : 'Mode riwayat (hanya lihat). Laporan berstatus "${report.status}" tidak dapat diubah.',
+                          ? 'Mode riwayat (hanya lihat). Anda hanya dapat melihat detail laporan tanpa mengubah atau menghapus.'
+                          : 'Mode riwayat (hanya lihat). Laporan berstatus "${report.status}" tidak dapat diubah.',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textGrey,

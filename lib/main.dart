@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -9,17 +10,25 @@ import 'pages/admin/admin_main_page.dart';
 import 'pages/auth/login_page.dart';
 import 'pages/auth/profile_page.dart';
 import 'pages/student/student_dashboard_page.dart';
+import 'services/fcm_service.dart';
 import 'services/notification_service.dart';
+import 'services/offline_report_service.dart';
 import 'services/user_service.dart';
 import 'widgets/campus_care_loader.dart';
 import 'widgets/campus_refresh_wrapper.dart';
-import 'services/offline_report_service.dart';
+
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
   await OfflineReportService.instance.init();
   await NotificationService().initLocalNotifications();
+  await FcmService.instance.init();
   runApp(const CampusCareApp());
 }
 

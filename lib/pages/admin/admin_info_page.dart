@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_colors.dart';
+import '../../services/fcm_service.dart';
 import '../../services/info_service.dart';
 import '../../services/offline_report_service.dart';
 import '../../services/realtime_notification_watcher.dart';
@@ -169,6 +170,14 @@ class _AdminInfoPageState extends State<AdminInfoPage> {
               ).timeout(const Duration(seconds: 12));
         } catch (_) {}
 
+        // Broadcast push notif FCM ke topic campus_info (semua perangkat mahasiswa)
+        bool pushSent = false;
+        try {
+          pushSent = await FcmService.instance
+              .notifyCampusInfo(infoId: infoId)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+
         if (!mounted) return;
         setState(() => _isProcessing = false);
 
@@ -177,7 +186,9 @@ class _AdminInfoPageState extends State<AdminInfoPage> {
           title: 'Info Diterbitkan',
           message: notifiedCount > 0
               ? 'Pengumuman "${result.title}" berhasil diterbitkan dan notifikasi dikirim ke $notifiedCount mahasiswa.'
-              : 'Pengumuman "${result.title}" berhasil diterbitkan.',
+              : (pushSent
+                    ? 'Pengumuman "${result.title}" berhasil diterbitkan dan notifikasi push telah dikirim.'
+                    : 'Pengumuman "${result.title}" berhasil diterbitkan.'),
         );
       }
     } catch (e) {

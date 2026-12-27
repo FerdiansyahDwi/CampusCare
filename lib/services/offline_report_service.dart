@@ -12,6 +12,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/report_model.dart';
 import 'cloudinary_service.dart';
+import 'fcm_service.dart';
 import 'notification_service.dart';
 
 class OfflineReportService with WidgetsBindingObserver {
@@ -430,18 +431,30 @@ class OfflineReportService with WidgetsBindingObserver {
           _notifyChanged();
 
           // 4. Notifikasi terpisah agar kegagalan notif tidak mengulang upload laporan
-          try {
-            await NotificationService()
-                .addNotification(
-                  userId: remoteReport.userId,
-                  reportId: remoteReport.id,
-                  title: 'Laporan Terkirim',
-                  message:
-                      'Laporan offline "${remoteReport.title}" di ${remoteReport.roomName} berhasil terkirim.',
-                  type: 'create',
-                )
-                .timeout(const Duration(seconds: 6));
-          } catch (_) {}
+          Future<void> safeAddStudentNotif() async {
+            try {
+              await NotificationService()
+                  .addNotification(
+                    userId: remoteReport.userId,
+                    reportId: remoteReport.id,
+                    title: 'Laporan Terkirim',
+                    message:
+                        'Laporan offline "${remoteReport.title}" di ${remoteReport.roomName} berhasil terkirim.',
+                    type: 'create',
+                  )
+                  .timeout(const Duration(seconds: 6));
+            } catch (_) {}
+          }
+
+          Future<void> safePushAdminFcm() async {
+            try {
+              await FcmService.instance
+                  .notifyNewReport(reportId: remoteReport.id)
+                  .timeout(const Duration(seconds: 8));
+            } catch (_) {}
+          }
+
+          await Future.wait([safeAddStudentNotif(), safePushAdminFcm()]);
         } catch (e) {
           if (isNetworkError(e)) {
             await db.update(

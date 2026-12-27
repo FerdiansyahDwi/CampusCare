@@ -18,8 +18,7 @@ class AppNotification {
   final String infoId;
   final String title;
   final String message;
-  final String
-  type; // 'create', 'edit', 'delete', 'status_update', 'campus_info'
+  final String type;
   final DateTime createdAt;
   final bool isRead;
 
@@ -57,6 +56,11 @@ class NotificationService {
   factory NotificationService() => _instance;
   NotificationService._internal();
 
+  static const String channelId = 'campuscare_channel';
+  static const String channelName = 'Notifikasi CampusCare';
+  static const String channelDescription =
+      'Info perubahan dan status laporan fasilitas';
+
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
   static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
@@ -72,7 +76,9 @@ class NotificationService {
   bool _isOpeningPayload = false;
   String? _pendingPayload;
 
-  /// Format payload: "student|<reportId>|<notifDocId>" atau "admin|<reportId>"
+  // Mencegah pop-up dobel jika FCM foreground & Firestore watcher menyala bareng
+  final Map<String, DateTime> _recentDedupeKeys = {};
+
   static String buildPayload({
     required String targetRole,
     required String reportId,
@@ -86,7 +92,6 @@ class NotificationService {
         : '$targetRole|$cleanReportId';
   }
 
-  /// Format payload khusus Info Kampus: "info|<infoId>|<notifDocId>"
   static String buildInfoPayload({
     required String infoId,
     String notifDocId = '',
@@ -99,6 +104,31 @@ class NotificationService {
         : 'info|$cleanInfoId';
   }
 
+  static String buildPayloadFromFcmData(Map<String, dynamic> data) {
+    final type = (data['type'] ?? '').toString().trim();
+    final targetRole = (data['targetRole'] ?? '').toString().trim();
+    final reportId = (data['reportId'] ?? '').toString().trim();
+    final infoId = (data['infoId'] ?? '').toString().trim();
+    final notifDocId = (data['notifDocId'] ?? '').toString().trim();
+
+    if (type == 'campus_info' || targetRole == 'info') {
+      return buildInfoPayload(
+        infoId: infoId.isNotEmpty ? infoId : 'latest',
+        notifDocId: notifDocId,
+      );
+    }
+
+    if (targetRole == 'admin' || type == 'new_report') {
+      return buildPayload(targetRole: 'admin', reportId: reportId);
+    }
+
+    return buildPayload(
+      targetRole: 'student',
+      reportId: reportId,
+      notifDocId: notifDocId,
+    );
+  }
+
   Future<void> initLocalNotifications() async {
     if (_isInitialized) return;
 
@@ -109,11 +139,21 @@ class NotificationService {
       onDidReceiveNotificationResponse: _onNotificationResponse,
     );
 
-    await _localPlugin
+    final androidPlugin = _localPlugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
+        >();
+
+    await androidPlugin?.requestNotificationsPermission();
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        channelId,
+        channelName,
+        description: channelDescription,
+        importance: Importance.max,
+        playSound: true,
+      ),
+    );
 
     final launchDetails = await _localPlugin.getNotificationAppLaunchDetails();
     final launchPayload =
@@ -138,6 +178,26 @@ class NotificationService {
     }
 
     unawaited(_openReportFromPayload(payload));
+  }
+
+  void queueFcmData(Map<String, dynamic> data) {
+    final payload = buildPayloadFromFcmData(data);
+    if (payload.isNotEmpty) {
+      _pendingPayload = payload;
+    }
+  }
+
+  Future<void> handleFcmData(Map<String, dynamic> data) async {
+    final payload = buildPayloadFromFcmData(data);
+    if (payload.isEmpty) return;
+
+    if (navigatorKey.currentState == null ||
+        FirebaseAuth.instance.currentUser == null) {
+      _pendingPayload = payload;
+      return;
+    }
+
+    await _openReportFromPayload(payload);
   }
 
   void consumePendingNotification({required bool isAdmin}) {
@@ -191,7 +251,11 @@ class NotificationService {
           _pendingPayload = payload;
           return;
         }
-        nav.push(MaterialPageRoute(builder: (_) => const CampusInfoPage(showBackButton: true)));
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => const CampusInfoPage(showBackButton: true),
+          ),
+        );
         return;
       }
 
@@ -249,18 +313,34 @@ class NotificationService {
       );
   }
 
+  bool _shouldSkipDuplicate(String key) {
+    final now = DateTime.now();
+    _recentDedupeKeys.removeWhere(
+      (_, time) => now.difference(time).inSeconds > 30,
+    );
+    if (_recentDedupeKeys.containsKey(key)) return true;
+    _recentDedupeKeys[key] = now;
+    return false;
+  }
+
   Future<void> showLocalPopup({
     int? id,
     required String title,
     required String body,
     String? payload,
+    String? dedupeKey,
   }) async {
     await initLocalNotifications();
 
+    final effectiveKey = dedupeKey ?? (id != null ? 'id_$id' : null);
+    if (effectiveKey != null && _shouldSkipDuplicate(effectiveKey)) {
+      return;
+    }
+
     const androidDetails = AndroidNotificationDetails(
-      'campuscare_channel',
-      'Notifikasi CampusCare',
-      channelDescription: 'Info perubahan dan status laporan fasilitas',
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,

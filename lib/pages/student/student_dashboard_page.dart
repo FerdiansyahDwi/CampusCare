@@ -1,11 +1,12 @@
-import 'package:campus_care/services/notification_service.dart';
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
-import '../../services/realtime_notification_watcher.dart';
+import '../../services/fcm_service.dart';
 import '../../services/report_service.dart';
 import '../../widgets/campus_care_loader.dart';
 import '../../widgets/campus_pattern_background.dart';
@@ -49,12 +50,7 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
     _reportsStream = _reportService.streamUserReports(_uid);
 
     if (_uid.isNotEmpty) {
-      RealtimeNotificationWatcher.instance.startStudentReplyWatcher(
-        studentUid: _uid,
-        onNotify: ({required id, required title, required body}) async {
-          await NotificationService().showLocalPopup(title: title, body: body);
-        },
-      );
+      unawaited(FcmService.instance.syncSession(isAdmin: false, uid: _uid));
     }
 
     _pages = [
@@ -67,7 +63,6 @@ class _StudentDashboardPageState extends State<StudentDashboardPage> {
 
   @override
   void dispose() {
-    RealtimeNotificationWatcher.instance.stopStudent();
     _isHeaderScrolled.dispose();
     _searchController.dispose();
     _searchQuery.dispose();

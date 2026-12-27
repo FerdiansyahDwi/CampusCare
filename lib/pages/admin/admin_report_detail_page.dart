@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/cloudinary_service.dart';
+import '../../services/fcm_service.dart';
 import '../../services/offline_report_service.dart';
 import '../../services/realtime_notification_watcher.dart';
 import '../../services/report_service.dart';
@@ -253,6 +254,13 @@ class _AdminReportDetailPageState extends State<AdminReportDetailPage> {
           handledByName: admin.name,
           handledByRole: admin.role,
         ).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+
+      // Kirim push notif FCM ke HP mahasiswa pelapor
+      try {
+        await FcmService.instance
+            .notifyStatusUpdate(reportId: liveReport.id)
+            .timeout(const Duration(seconds: 8));
       } catch (_) {}
 
       if (!mounted) return;

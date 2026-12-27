@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/app_colors.dart';
 import '../../models/report_model.dart';
 import '../../services/cloudinary_service.dart';
+import '../../services/fcm_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/offline_report_service.dart';
 import '../../services/report_service.dart';
@@ -246,7 +247,9 @@ class _CreateReportPageState extends State<CreateReportPage> {
     }
 
     final reportId = _reportService.generateReportId();
-    String userName = user.displayName ?? 'Mahasiswa';
+    String userName = (user.displayName ?? '').trim().isNotEmpty
+        ? user.displayName!.trim()
+        : 'Mahasiswa';
     String nim = '';
     String uploadedImageUrl = '';
 
@@ -256,8 +259,12 @@ class _CreateReportPageState extends State<CreateReportPage> {
         user.uid,
       );
       if (cachedProfile != null) {
-        if (cachedProfile.name.isNotEmpty) userName = cachedProfile.name;
-        nim = cachedProfile.nim;
+        if (cachedProfile.name.trim().isNotEmpty) {
+          userName = cachedProfile.name.trim();
+        }
+        if (cachedProfile.nim.trim().isNotEmpty) {
+          nim = cachedProfile.nim.trim();
+        }
       }
 
       final hasInternet = await _offlineService.hasInternetConnection();
@@ -273,14 +280,18 @@ class _CreateReportPageState extends State<CreateReportPage> {
         return;
       }
 
-      // Online: perbarui profil & simpan ke cache lokal
+      // Online: perbarui profil terbaru dari Firestore & simpan ke cache lokal
       try {
         final profile = await _userService
             .getUserProfile(user.uid)
             .timeout(const Duration(seconds: 8));
         if (profile != null) {
-          userName = profile.name.isNotEmpty ? profile.name : userName;
-          nim = profile.nim;
+          if (profile.name.trim().isNotEmpty) {
+            userName = profile.name.trim();
+          }
+          if (profile.nim.trim().isNotEmpty) {
+            nim = profile.nim.trim();
+          }
           await _offlineService.cacheUserProfile(
             userId: user.uid,
             name: userName,
@@ -291,8 +302,9 @@ class _CreateReportPageState extends State<CreateReportPage> {
 
       // Upload foto ke Cloudinary bila ada
       if (_selectedImage != null) {
-        if (mounted)
+        if (mounted) {
           setState(() => _loadingMessage = 'Mengunggah foto bukti...');
+        }
         uploadedImageUrl = await _cloudinaryService.uploadImage(
           _selectedImage!,
         );
@@ -320,19 +332,32 @@ class _CreateReportPageState extends State<CreateReportPage> {
           .createReportWithId(reportId, report)
           .timeout(const Duration(seconds: 12));
 
-      // Notifikasi dipisah agar timeout notif tidak memicu simpan offline ganda
-      try {
-        await NotificationService()
-            .addNotification(
-              userId: user.uid,
-              reportId: reportId,
-              title: 'Laporan Terkirim',
-              message:
-                  'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',
-              type: 'create',
-            )
-            .timeout(const Duration(seconds: 6));
-      } catch (_) {}
+      // Jalankan notif mahasiswa & push FCM admin secara paralel dan terpisah
+      // agar timeout/error notif tidak memicu simpan offline ganda.
+      Future<void> safeAddStudentNotif() async {
+        try {
+          await NotificationService()
+              .addNotification(
+                userId: user.uid,
+                reportId: reportId,
+                title: 'Laporan Terkirim',
+                message:
+                    'Laporan "$title" di ${widget.room.roomName} berhasil dikirim.',
+                type: 'create',
+              )
+              .timeout(const Duration(seconds: 6));
+        } catch (_) {}
+      }
+
+      Future<void> safePushAdminFcm() async {
+        try {
+          await FcmService.instance
+              .notifyNewReport(reportId: reportId)
+              .timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+
+      await Future.wait([safeAddStudentNotif(), safePushAdminFcm()]);
 
       if (!mounted) return;
       await SuccessReportDialog.show(

@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "147668113502-63el4mm3el9ehmt06tbmovftnkq4rph4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.campus_care",
+            "certificate_hash": "0aa81eeb801b1a0a848497e3597845391ad52146"
+          }
+        },
+        {
           "client_id": "147668113502-k0pfvg9p97bep7239ilhn6e50opte767.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
